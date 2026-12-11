@@ -250,7 +250,9 @@ def apply_global_styles():
         /* =================================================================
            17. CHECKBOX ACCENT COLOR (Replaces Default Red)
            ================================================================= */
-        [data-testid="stCheckbox"] input[type="checkbox"]:checked + div {
+        [data-testid="stCheckbox"] label span[data-baseweb="checkbox"] > span,
+        [data-testid="stCheckbox"] [data-baseweb="checkbox"][aria-checked="true"],
+        [data-testid="stCheckbox"] input[type="checkbox"]:checked + span {
             background-color: var(--brand-primary) !important;
             border-color: var(--brand-primary) !important;
         }
