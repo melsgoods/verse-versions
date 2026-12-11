@@ -6,6 +6,9 @@ from auth_helper import render_sidebar_auth, require_email_to_save
 from bible_helpers import lookup_verse_row
 from styles import apply_global_styles
 
+# ==========================================
+# 1. APP CONSTANTS & PAGE CONFIG
+# ==========================================
 APP_TITLE = "Verse Versions"
 APP_SUBTITLE = "Compare scripture translations side by side."
 FOURTHWALL_HOME_URL = "https://your-melsgoods-fourthwall-url"
@@ -21,8 +24,12 @@ st.set_page_config(
 apply_global_styles()
 
 
+# ==========================================
+# 2. DATA LOADING & VERSE HELPERS
+# ==========================================
 @st.cache_data
 def load_translations() -> dict[str, pd.DataFrame]:
+    """Load available translation CSV files from the repository."""
     loaded: dict[str, pd.DataFrame] = {}
     for code in VERSIONS:
         filename = f"{code}.csv"
@@ -32,6 +39,7 @@ def load_translations() -> dict[str, pd.DataFrame]:
 
 
 def get_book_options(data: dict[str, pd.DataFrame]) -> list[str]:
+    """Collect a deduplicated, ordered list of Bible book names."""
     books: list[str] = []
     seen: set[str] = set()
     for df in data.values():
@@ -46,7 +54,8 @@ def get_book_options(data: dict[str, pd.DataFrame]) -> list[str]:
 
 
 def extract_verse_text(row: pd.Series | None) -> str:
-    if row is None:
+    """Safely pull the verse text string from a matched DataFrame row."""
+    if row is None or not isinstance(row, pd.Series):
         return "Verse not found in this translation."
     for col in ["Text", "text", "VerseText", "verse_text", "Content", "content"]:
         if col in row.index and pd.notna(row[col]):
@@ -54,11 +63,14 @@ def extract_verse_text(row: pd.Series | None) -> str:
     non_meta = [
         str(v).strip()
         for k, v in row.items()
-        if k.lower() not in {"book", "chapter", "verse", "id"} and pd.notna(v)
+        if str(k).lower() not in {"book", "chapter", "verse", "id"} and pd.notna(v)
     ]
     return non_meta[-1] if non_meta else "Verse not found in this translation."
 
 
+# ==========================================
+# 3. SIDEBAR & HEADER
+# ==========================================
 render_sidebar_auth()
 
 top_left, top_right = st.columns([4, 1])
@@ -75,6 +87,10 @@ with top_left:
 with top_right:
     st.link_button("Store Home", FOURTHWALL_HOME_URL, use_container_width=True)
 
+
+# ==========================================
+# 4. VERSE SELECTION & COMPARISON DISPLAY
+# ==========================================
 translations = load_translations()
 if not translations:
     st.error("No translation CSV files found in the repository.")
@@ -103,18 +119,23 @@ reference_label = f"{selected_book} {int(selected_chapter)}:{int(selected_verse)
 
 if selected_versions:
     for version_code in selected_versions:
-        row = lookup_verse_row(
+        row, query_chap = lookup_verse_row(
             translations[version_code],
-            version_code,
             selected_book,
             int(selected_chapter),
             int(selected_verse),
+            ver_code=version_code,
         )
         verse_text = extract_verse_text(row)
+        display_ref = (
+            f"{selected_book} {query_chap}:{int(selected_verse)} (KJV {reference_label})"
+            if query_chap != int(selected_chapter)
+            else reference_label
+        )
         st.markdown(
             f"""
             <div class="card">
-                <strong>{version_code} — {reference_label}</strong>
+                <strong>{version_code} — {display_ref}</strong>
                 <p>{verse_text}</p>
             </div>
             """,
