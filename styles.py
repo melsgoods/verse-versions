@@ -66,14 +66,12 @@ def apply_global_styles():
 
         /* =================================================================
            5. SIDEBAR NAVIGATION
-           Gives the sidebar a warm linen background (#EFE8D8) with silver right border.
+           Hides the sidebar completely so the app runs standalone without a side menu.
            ================================================================= */
-        [data-testid="stSidebar"] {
-            background-color: var(--bg-linen);
-            border-right: 1px solid var(--brand-silver);
-        }
-        [data-testid="stSidebar"] * {
-            color: var(--text-ink) !important;
+        [data-testid="stSidebar"],
+        [data-testid="collapsedControl"],
+        [data-testid="stSidebarCollapsedControl"] {
+            display: none !important;
         }
 
         /* =================================================================
@@ -154,6 +152,9 @@ def apply_global_styles():
             color: #FFFFFF !important;
             border-color: var(--brand-accent) !important;
         }
+        .stButton > button[kind="primary"] {
+            color: #FFFFFF !important;
+        }
 
         /* =================================================================
            10. DISABLED BUTTONS ("Coming Soon" Placeholders)
@@ -220,7 +221,7 @@ def apply_global_styles():
             font-size: 1.05rem !important;
         }
 
-/* =================================================================
+        /* =================================================================
            14. HORIZONTAL SECTION DIVIDERS
            Multi-color gradient line combining Silver (#A8B1BA) & Bronze (#9C7A4C).
            ================================================================= */
@@ -244,6 +245,70 @@ def apply_global_styles():
            ================================================================= */
         [data-testid="stTextArea"] [data-testid="InputInstructions"] {
             display: none !important;
+        }
+
+        /* =================================================================
+           17. CHECKBOX ACCENT COLOR (Replaces Default Red)
+           ================================================================= */
+        [data-testid="stCheckbox"] input[type="checkbox"]:checked + div {
+            background-color: var(--brand-primary) !important;
+            border-color: var(--brand-primary) !important;
+        }
+
+        /* =================================================================
+           18. TWO-COLUMN NOTEPAD GRID, ARROW CONTROLS & NOTEPAD CARDS
+           ================================================================= */
+        [data-testid="stHorizontalBlock"] {
+            flex-wrap: nowrap !important;
+            gap: 0.45rem !important;
+        }
+        [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+            min-width: 0 !important;
+            flex: 1 1 0% !important;
+        }
+        [data-testid="stHorizontalBlock"] [data-testid="stBaseButton-secondary"] {
+            padding: 0.25rem 0.1rem !important;
+            min-height: 2rem !important;
+            font-size: 0.85rem !important;
+        }
+
+        .notepad-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E2D9C8;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.04);
+            min-height: 185px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .card-title {
+            margin: 0 0 8px 0;
+            font-weight: bold;
+            color: #5C4B37;
+            font-size: 1.0em;
+            line-height: 1.25;
+        }
+        .card-verse {
+            margin: 0;
+            font-size: 0.98em;
+            font-style: italic;
+            line-height: 1.45;
+        }
+
+        @media (max-width: 480px) {
+            .notepad-card {
+                padding: 11px;
+                min-height: 200px;
+            }
+            .card-title {
+                font-size: 0.88em;
+            }
+            .card-verse {
+                font-size: 0.86em;
+            }
         }
         </style>
         """,
