@@ -345,6 +345,8 @@ if "scroll_trigger_count" not in st.session_state:
     st.session_state.scroll_trigger_count = 0
 if "pills_widget_nonce" not in st.session_state:
     st.session_state.pills_widget_nonce = 0
+if "pending_delete_custom_tag" not in st.session_state:
+    st.session_state.pending_delete_custom_tag = ""
 
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
@@ -421,6 +423,7 @@ def _switch_or_clear_email_session():
     st.session_state.email_feedback_msg = ""
 
 
+# --- SUBSECTION: ADDED TAGS & X REMOVAL (HELPERS) ---
 def _get_custom_tags():
     # Return user-added tags while keeping DEFAULT_TAGS locked
     default_lower = {t.lower() for t in DEFAULT_TAGS}
@@ -454,6 +457,7 @@ def _delete_specific_custom_tag(target_tag: str):
         t for t in st.session_state.selected_tags if t.lower() != target_tag.lower()
     ]
     st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
+# --- END SUBSECTION: ADDED TAGS & X REMOVAL (HELPERS) ---
 
 
 def _restore_saved_entry(entry_data):
@@ -532,7 +536,7 @@ if scroll_seq > 0:
         height=0,
     )
 
-# Styling for full-width horizontal Added Tags row, square X buttons, clean spacing, and autocomplete
+# --- SUBSECTION: ADDED TAGS & X REMOVAL (STYLES) ---
 st.markdown(
     """
     <style>
@@ -593,6 +597,7 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+# --- END SUBSECTION: ADDED TAGS & X REMOVAL (STYLES) ---
 
 # Prevent browser autocomplete suggestions (such as old sample text) on the custom tag input
 st.components.v1.html(
@@ -656,31 +661,22 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Full-width horizontal Added Tags section with small square X buttons and query-param removal
-custom_tags_list = _get_custom_tags()
-remove_tag_param = ""
-try:
-    remove_tag_param = str(st.query_params.get("remove_custom_tag", "") or "")
-except Exception:
-    remove_tag_param = ""
-
-if remove_tag_param:
-    _delete_specific_custom_tag(remove_tag_param)
-    try:
-        st.query_params.pop("remove_custom_tag", None)
-    except Exception:
-        pass
+# --- SUBSECTION: ADDED TAGS & X REMOVAL (UI & HANDLER) ---
+pending_del_tag = st.session_state.get("pending_delete_custom_tag", "")
+if pending_del_tag:
+    st.session_state.pending_delete_custom_tag = ""
+    _delete_specific_custom_tag(pending_del_tag)
     st.rerun()
 
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
     chips_html_parts = []
-    for ctag_name in custom_tags_list:
-        safe_href = f"?remove_custom_tag={ctag_name}"
+    for idx_ctag, ctag_name in enumerate(custom_tags_list):
+        safe_tag_attr = ctag_name.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
         chips_html_parts.append(
-            f'<span class="added-tag-chip">{ctag_name}'
-            f'<a class="added-tag-x-btn" href="{safe_href}" target="_self" '
-            f'title="Remove {ctag_name}" style="text-decoration:none;">×</a></span>'
+            f'<span class="added-tag-chip">{safe_tag_attr}'
+            f'<button type="button" class="added-tag-x-btn" data-remove-tag="{safe_tag_attr}" '
+            f'title="Remove {safe_tag_attr}">×</button></span>'
         )
     st.markdown(
         f'<div class="added-tags-section">'
@@ -689,6 +685,57 @@ if custom_tags_list:
         f'</div>',
         unsafe_allow_html=True,
     )
+    st.components.v1.html(
+        """
+        <script>
+        (function() {
+            const bindTagRemoveButtons = () => {
+                const docs = [document];
+                try {
+                    if (window.parent && window.parent.document) {
+                        docs.push(window.parent.document);
+                    }
+                } catch (e) {}
+
+                for (const d of docs) {
+                    const btns = d.querySelectorAll('button.added-tag-x-btn[data-remove-tag]');
+                    btns.forEach((btn) => {
+                        if (btn.dataset.boundRemove === "1") return;
+                        btn.dataset.boundRemove = "1";
+                        btn.addEventListener("click", (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            const tagVal = btn.getAttribute("data-remove-tag") || "";
+                            const targetInput = d.querySelector('input[aria-label="Add a tag name:"]');
+                            if (targetInput) {
+                                const nativeSetter = Object.getOwnPropertyDescriptor(
+                                    window.HTMLInputElement.prototype, "value"
+                                ).set;
+                                nativeSetter.call(targetInput, "__REMOVE_TAG__:" + tagVal);
+                                targetInput.dispatchEvent(new Event("input", { bubbles: true }));
+                                targetInput.dispatchEvent(new KeyboardEvent("keydown", {
+                                    key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true
+                                }));
+                            }
+                        });
+                    });
+                }
+            };
+            bindTagRemoveButtons();
+            setTimeout(bindTagRemoveButtons, 120);
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+# Intercept removal token if submitted via custom tag input or handle normal tag add
+raw_tag_box_val = st.session_state.get("custom_tag_input", "")
+if isinstance(raw_tag_box_val, str) and raw_tag_box_val.startswith("__REMOVE_TAG__:"):
+    tag_to_remove = raw_tag_box_val.split("__REMOVE_TAG__:", 1)[1]
+    st.session_state.custom_tag_input = ""
+    _delete_specific_custom_tag(tag_to_remove)
+    st.rerun()
 
 # Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
@@ -698,6 +745,7 @@ st.text_input(
     on_change=_add_custom_tag,
 )
 st.button("Add Tag", key="add_tag_btn", use_container_width=True, on_click=_add_custom_tag)
+# --- END SUBSECTION: ADDED TAGS & X REMOVAL (UI & HANDLER) ---
 
 # Line bar between Add Tag and the save button
 st.markdown("---")
