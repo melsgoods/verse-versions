@@ -439,9 +439,8 @@ def _add_custom_tag():
         st.session_state.custom_tag_input = ""
 
 
-def _remove_custom_tag():
-    # Remove the selected custom tag immediately without confirmation; default tags stay locked
-    target_tag = st.session_state.get("delete_custom_tag_select", "")
+def _delete_specific_custom_tag(target_tag: str):
+    # Remove a single custom tag immediately without confirmation; default tags stay locked
     default_lower = {t.lower() for t in DEFAULT_TAGS}
     if not target_tag or target_tag.lower() in default_lower:
         return
@@ -533,25 +532,44 @@ if scroll_seq > 0:
         height=0,
     )
 
-# Style helper for compact left-aligned custom tag removal and cleaner custom tag input
+# Styling for custom tag pill + neutral circle X (no red) and clean autocomplete suppression
 st.markdown(
     """
     <style>
-    .tag-manage-tight {
-        margin-top: -0.45rem;
+    .custom-tag-pill-chip {
+        display: inline-flex;
+        align-items: center;
+        background-color: #EFE9DC;
+        color: #3B3228;
+        border: 1px solid #D6CBB7;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 0.84rem;
+        font-weight: 500;
+        line-height: 1.25;
+        margin-right: 4px;
     }
-    .tag-manage-tight label {
-        font-size: 0.78rem !important;
-        margin-bottom: 0.15rem !important;
-    }
-    .tag-manage-tight [data-testid="stSelectbox"] > div > div {
-        min-height: 2.1rem !important;
+    .circle-x-wrap .stButton > button {
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+        max-width: 24px !important;
+        max-height: 24px !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        background-color: #E5DEC9 !important;
+        color: #2C4A3E !important;
+        border: 1px solid #C6BA9F !important;
         font-size: 0.82rem !important;
+        font-weight: 600 !important;
+        line-height: 1 !important;
+        box-shadow: none !important;
     }
-    .tag-manage-tight .stButton > button {
-        padding: 0.25rem 0.45rem !important;
-        min-height: 2.1rem !important;
-        font-size: 0.8rem !important;
+    .circle-x-wrap .stButton > button:hover {
+        background-color: #D4CBB0 !important;
+        color: #1F362D !important;
+        border-color: #B2A586 !important;
     }
     </style>
     """,
@@ -618,6 +636,27 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
+# Custom tag pill paired with a neutral circle X on the right for each added custom tag
+custom_tags_list = _get_custom_tags()
+if custom_tags_list:
+    for idx_ctag, ctag_name in enumerate(custom_tags_list):
+        ctag_cols = st.columns([2.2, 0.5, 9.3], vertical_alignment="center")
+        with ctag_cols[0]:
+            st.markdown(
+                f'<span class="custom-tag-pill-chip">{ctag_name}</span>',
+                unsafe_allow_html=True,
+            )
+        with ctag_cols[1]:
+            st.markdown('<div class="circle-x-wrap">', unsafe_allow_html=True)
+            if st.button(
+                "×",
+                key=f"circle_x_custom_tag_{idx_ctag}_{ctag_name}",
+                help=f"Remove {ctag_name}",
+            ):
+                _delete_specific_custom_tag(ctag_name)
+                st.rerun()
+            st.markdown("</div>", unsafe_allow_html=True)
+
 # Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
     "Add a tag name:",
@@ -627,26 +666,7 @@ st.text_input(
 )
 st.button("Add Tag", key="add_tag_btn", use_container_width=True, on_click=_add_custom_tag)
 
-# Compact, left-aligned custom tag selector and delete button (~1/6 width) with tighter spacing
-custom_tags_list = _get_custom_tags()
-if custom_tags_list:
-    st.markdown('<div class="tag-manage-tight">', unsafe_allow_html=True)
-    manage_narrow_col, _ = st.columns([1, 5])
-    with manage_narrow_col:
-        st.selectbox(
-            "Tags:",
-            custom_tags_list,
-            key="delete_custom_tag_select",
-        )
-        st.button(
-            "Delete",
-            key="remove_custom_tag_btn",
-            use_container_width=True,
-            on_click=_remove_custom_tag,
-        )
-    st.markdown("</div>", unsafe_allow_html=True)
-
-# Line bar between tag controls and the save button
+# Line bar between Add Tag and the save button
 st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
@@ -879,41 +899,4 @@ if st.session_state.saved_translation_entries:
                     key=f"apply_layout_{idx_entry}",
                     on_click=_restore_saved_entry,
                     args=(item,),
-                    use_container_width=True,
-                )
-            with delete_col:
-                if not st.session_state.get(confirm_del_key, False):
-                    if st.button(
-                        "🗑️ Delete",
-                        key=f"btn_delete_saved_{idx_entry}",
-                        use_container_width=True,
-                    ):
-                        st.session_state[confirm_del_key] = True
-                        st.session_state[open_layout_key] = True
-                        st.rerun()
-                else:
-                    del_yes, del_no = st.columns(2)
-                    with del_yes:
-                        if st.button(
-                            "Confirm",
-                            key=f"btn_confirm_delete_saved_{idx_entry}",
-                            type="primary",
-                            use_container_width=True,
-                        ):
-                            st.session_state.saved_translation_entries.pop(idx_entry)
-                            st.session_state.pop(confirm_del_key, None)
-                            st.session_state.pop(open_layout_key, None)
-                            _sync_active_email_entries()
-                            st.rerun()
-                    with del_no:
-                        if st.button(
-                            "Cancel",
-                            key=f"btn_cancel_delete_saved_{idx_entry}",
-                            use_container_width=True,
-                        ):
-                            st.session_state[confirm_del_key] = False
-                            st.session_state[open_layout_key] = True
-                            st.rerun()
-# ==========================================
-# END SECTION 4
-# ==========================================
+                    use
