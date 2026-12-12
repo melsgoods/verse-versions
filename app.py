@@ -549,7 +549,7 @@ st.markdown(
         overflow: hidden !important;
     }
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer {
-        margin-top: 0 !important;
+        margin-top: -0.45rem !important;
         padding-top: 0 !important;
         margin-bottom: 0.15rem !important;
         max-width: 190px !important;
