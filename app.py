@@ -533,6 +533,63 @@ if scroll_seq > 0:
         height=0,
     )
 
+# Style helper for compact left-aligned custom tag removal and cleaner custom tag input
+st.markdown(
+    """
+    <style>
+    .tag-manage-tight {
+        margin-top: -0.45rem;
+    }
+    .tag-manage-tight label {
+        font-size: 0.78rem !important;
+        margin-bottom: 0.15rem !important;
+    }
+    .tag-manage-tight [data-testid="stSelectbox"] > div > div {
+        min-height: 2.1rem !important;
+        font-size: 0.82rem !important;
+    }
+    .tag-manage-tight .stButton > button {
+        padding: 0.25rem 0.45rem !important;
+        min-height: 2.1rem !important;
+        font-size: 0.8rem !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Prevent browser autocomplete suggestions (such as old sample text) on the custom tag input
+st.components.v1.html(
+    """
+    <script>
+    (function() {
+        const disableTagAutocomplete = () => {
+            const docs = [document];
+            try {
+                if (window.parent && window.parent.document) {
+                    docs.push(window.parent.document);
+                }
+            } catch (e) {}
+
+            for (const d of docs) {
+                const inputs = d.querySelectorAll('input[aria-label="Add a tag name:"]');
+                inputs.forEach((inp) => {
+                    inp.setAttribute("autocomplete", "off");
+                    inp.setAttribute("autocorrect", "off");
+                    inp.setAttribute("autocapitalize", "words");
+                    inp.setAttribute("spellcheck", "false");
+                    inp.setAttribute("data-lpignore", "true");
+                });
+            }
+        };
+        disableTagAutocomplete();
+        setTimeout(disableTagAutocomplete, 150);
+    })();
+    </script>
+    """,
+    height=0,
+)
+
 # Divider and heading for Personal Study Notes
 st.markdown("---")
 st.subheader("📝 Personal Study Notes")
@@ -570,20 +627,24 @@ st.text_input(
 )
 st.button("Add Tag", key="add_tag_btn", use_container_width=True, on_click=_add_custom_tag)
 
-# Dropdown and one-click delete button for custom tags right below Add Tag
+# Compact, left-aligned custom tag selector and delete button (~1/6 width) with tighter spacing
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    st.selectbox(
-        "Manage Custom Tags:",
-        custom_tags_list,
-        key="delete_custom_tag_select",
-    )
-    st.button(
-        "Remove Custom Tag",
-        key="remove_custom_tag_btn",
-        use_container_width=True,
-        on_click=_remove_custom_tag,
-    )
+    st.markdown('<div class="tag-manage-tight">', unsafe_allow_html=True)
+    manage_narrow_col, _ = st.columns([1, 5])
+    with manage_narrow_col:
+        st.selectbox(
+            "Tags:",
+            custom_tags_list,
+            key="delete_custom_tag_select",
+        )
+        st.button(
+            "Delete",
+            key="remove_custom_tag_btn",
+            use_container_width=True,
+            on_click=_remove_custom_tag,
+        )
+    st.markdown("</div>", unsafe_allow_html=True)
 
 # Line bar between tag controls and the save button
 st.markdown("---")
