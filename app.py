@@ -341,8 +341,8 @@ if "saved_translation_entries" not in st.session_state:
     st.session_state.saved_translation_entries = []
 if "study_notes_area" not in st.session_state:
     st.session_state.study_notes_area = ""
-if "scroll_to_top_on_next_run" not in st.session_state:
-    st.session_state.scroll_to_top_on_next_run = False
+if "scroll_trigger_count" not in st.session_state:
+    st.session_state.scroll_trigger_count = 0
 
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
@@ -434,7 +434,7 @@ def _add_custom_tag():
 
 
 def _restore_saved_entry(entry_data):
-    # Restore saved translation order, checkboxes, notes, and tags to the top grid, then scroll up
+    # Restore saved translation order, checkboxes, notes, and tags to the top grid, then scroll under Look Up a Verse
     restored_order = list(entry_data.get("card_order") or TRANSLATIONS.keys())
     st.session_state.active_order = restored_order
     st.session_state.sync_checkboxes_from_order = True
@@ -458,31 +458,58 @@ def _restore_saved_entry(entry_data):
                 normalized_tags.append(matched_tag)
         st.session_state.selected_tags = normalized_tags
         st.session_state.note_theme_pills = list(normalized_tags)
-    st.session_state.scroll_to_top_on_next_run = True
+    st.session_state.scroll_trigger_count = st.session_state.get("scroll_trigger_count", 0) + 1
 
 
-# Scroll the page back to the top after applying a saved card order to the top grid
-if st.session_state.get("scroll_to_top_on_next_run", False):
-    st.session_state.scroll_to_top_on_next_run = False
-    st.markdown(
-        """
+# Place an invisible anchor right below the verse reference input so scrolling lands under Look Up a Verse
+st.markdown('<div id="below-look-up-verse-anchor"></div>', unsafe_allow_html=True)
+
+# Run a real iframe script when Apply This Card Order to Top Grid is clicked
+scroll_seq = st.session_state.get("scroll_trigger_count", 0)
+if scroll_seq > 0:
+    st.components.v1.html(
+        f"""
+        <!-- trigger: {scroll_seq} -->
         <script>
-        (function() {
-            const scrollTopNow = () => {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                document.documentElement.scrollTop = 0;
-                document.body.scrollTop = 0;
-                if (window.parent && window.parent.scrollTo) {
-                    window.parent.scrollTo({ top: 0, behavior: "smooth" });
-                }
-            };
-            scrollTopNow();
-            setTimeout(scrollTopNow, 80);
-            setTimeout(scrollTopNow, 250);
-        })();
+        (function() {{
+            const jumpToAnchor = () => {{
+                const docs = [document];
+                try {{
+                    if (window.parent && window.parent.document) {{
+                        docs.push(window.parent.document);
+                    }}
+                }} catch (e) {{}}
+
+                for (const d of docs) {{
+                    const anchor = d.getElementById("below-look-up-verse-anchor");
+                    if (anchor) {{
+                        anchor.scrollIntoView({{ behavior: "smooth", block: "start" }});
+                    }}
+                    const mainView = d.querySelector('[data-testid="stMain"]');
+                    if (mainView) {{
+                        mainView.scrollTop = 0;
+                    }}
+                    const appViewContainer = d.querySelector('[data-testid="stAppViewContainer"]');
+                    if (appViewContainer) {{
+                        appViewContainer.scrollTop = 0;
+                    }}
+                }}
+
+                window.scrollTo({{ top: 0, behavior: "smooth" }});
+                try {{
+                    if (window.parent && window.parent.scrollTo) {{
+                        window.parent.scrollTo({{ top: 0, behavior: "smooth" }});
+                    }}
+                }} catch (e) {{}}
+            }};
+
+            jumpToAnchor();
+            setTimeout(jumpToAnchor, 90);
+            setTimeout(jumpToAnchor, 260);
+        }})();
         </script>
         """,
-        unsafe_allow_html=True,
+        height=0,
     )
 
 # Divider and heading for Personal Study Notes
