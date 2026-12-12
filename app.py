@@ -345,8 +345,6 @@ if "scroll_trigger_count" not in st.session_state:
     st.session_state.scroll_trigger_count = 0
 if "pills_widget_nonce" not in st.session_state:
     st.session_state.pills_widget_nonce = 0
-if "pending_delete_custom_tag" not in st.session_state:
-    st.session_state.pending_delete_custom_tag = ""
 
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
@@ -433,7 +431,7 @@ def _get_custom_tags():
 def _add_custom_tag():
     # Clean spacing/casing on custom tag, add it to available & selected tags, bump pill key nonce, and clear input
     raw_val = st.session_state.get("custom_tag_input", "")
-    cleaned_tag = " ".join(raw_val.strip().split()).title()
+    cleaned_tag = " ".join(str(raw_val).strip().split()).title()
     if cleaned_tag:
         existing_map = {t.lower(): t for t in st.session_state.available_tags}
         final_tag = existing_map.get(cleaned_tag.lower(), cleaned_tag)
@@ -540,29 +538,28 @@ if scroll_seq > 0:
 st.markdown(
     """
     <style>
-    .added-tags-section {
-        margin-top: 0.3rem;
-        margin-bottom: 0.35rem;
-        width: 100%;
-    }
     .added-tags-title {
         font-size: 0.88rem;
         font-weight: 600;
         color: #3B3228;
-        margin: 0 0 0.25rem 0;
+        margin: 0.25rem 0 0.2rem 0;
     }
-    .added-tags-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.45rem;
-        width: 100%;
+    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+        gap: 0.35rem 0.5rem !important;
+        margin-top: 0 !important;
+        margin-bottom: 0.25rem !important;
+        align-items: center !important;
     }
-    .added-tag-chip {
+    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex: 0 0 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] .added-tag-label {
         display: inline-flex;
         align-items: center;
-        gap: 0.3rem;
-        padding: 3px 6px 3px 10px;
+        padding: 3px 8px;
         border-radius: 8px;
         background-color: #EFE9DC;
         border: 1px solid #D6CBB7;
@@ -572,26 +569,27 @@ st.markdown(
         line-height: 1.25;
         white-space: nowrap;
     }
-    .added-tag-x-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 22px;
-        height: 22px;
-        border-radius: 5px;
-        background-color: #E5DEC9;
-        color: #2C4A3E;
-        border: 1px solid #C6BA9F;
-        font-size: 0.85rem;
-        font-weight: 600;
-        line-height: 1;
-        padding: 0;
-        cursor: pointer;
+    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] .stButton > button {
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+        max-width: 24px !important;
+        max-height: 24px !important;
+        padding: 0 !important;
+        border-radius: 5px !important;
+        background-color: #E5DEC9 !important;
+        color: #2C4A3E !important;
+        border: 1px solid #C6BA9F !important;
+        font-size: 0.85rem !important;
+        font-weight: 600 !important;
+        line-height: 1 !important;
+        box-shadow: none !important;
     }
-    .added-tag-x-btn:hover {
-        background-color: #D4CBB0;
-        color: #1F362D;
-        border-color: #B2A586;
+    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] .stButton > button:hover {
+        background-color: #D4CBB0 !important;
+        color: #1F362D !important;
+        border-color: #B2A586 !important;
     }
     </style>
     """,
@@ -662,80 +660,25 @@ selected_themes = st.pills(
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
 # --- SUBSECTION: ADDED TAGS & X REMOVAL (UI & HANDLER) ---
-pending_del_tag = st.session_state.get("pending_delete_custom_tag", "")
-if pending_del_tag:
-    st.session_state.pending_delete_custom_tag = ""
-    _delete_specific_custom_tag(pending_del_tag)
-    st.rerun()
-
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    chips_html_parts = []
+    st.markdown('<div class="added-tags-title">Added Tags:</div>', unsafe_allow_html=True)
+    st.markdown('<div class="added-tags-flow-marker" style="display:none;"></div>', unsafe_allow_html=True)
+    tag_pair_cols = st.columns(len(custom_tags_list) * 2)
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        safe_tag_attr = ctag_name.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
-        chips_html_parts.append(
-            f'<span class="added-tag-chip">{safe_tag_attr}'
-            f'<button type="button" class="added-tag-x-btn" data-remove-tag="{safe_tag_attr}" '
-            f'title="Remove {safe_tag_attr}">×</button></span>'
-        )
-    st.markdown(
-        f'<div class="added-tags-section">'
-        f'<div class="added-tags-title">Added Tags:</div>'
-        f'<div class="added-tags-row">{"".join(chips_html_parts)}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-    st.components.v1.html(
-        """
-        <script>
-        (function() {
-            const bindTagRemoveButtons = () => {
-                const docs = [document];
-                try {
-                    if (window.parent && window.parent.document) {
-                        docs.push(window.parent.document);
-                    }
-                } catch (e) {}
-
-                for (const d of docs) {
-                    const btns = d.querySelectorAll('button.added-tag-x-btn[data-remove-tag]');
-                    btns.forEach((btn) => {
-                        if (btn.dataset.boundRemove === "1") return;
-                        btn.dataset.boundRemove = "1";
-                        btn.addEventListener("click", (ev) => {
-                            ev.preventDefault();
-                            ev.stopPropagation();
-                            const tagVal = btn.getAttribute("data-remove-tag") || "";
-                            const targetInput = d.querySelector('input[aria-label="Add a tag name:"]');
-                            if (targetInput) {
-                                const nativeSetter = Object.getOwnPropertyDescriptor(
-                                    window.HTMLInputElement.prototype, "value"
-                                ).set;
-                                nativeSetter.call(targetInput, "__REMOVE_TAG__:" + tagVal);
-                                targetInput.dispatchEvent(new Event("input", { bubbles: true }));
-                                targetInput.dispatchEvent(new KeyboardEvent("keydown", {
-                                    key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true
-                                }));
-                            }
-                        });
-                    });
-                }
-            };
-            bindTagRemoveButtons();
-            setTimeout(bindTagRemoveButtons, 120);
-        })();
-        </script>
-        """,
-        height=0,
-    )
-
-# Intercept removal token if submitted via custom tag input or handle normal tag add
-raw_tag_box_val = st.session_state.get("custom_tag_input", "")
-if isinstance(raw_tag_box_val, str) and raw_tag_box_val.startswith("__REMOVE_TAG__:"):
-    tag_to_remove = raw_tag_box_val.split("__REMOVE_TAG__:", 1)[1]
-    st.session_state.custom_tag_input = ""
-    _delete_specific_custom_tag(tag_to_remove)
-    st.rerun()
+        name_col = tag_pair_cols[idx_ctag * 2]
+        x_col = tag_pair_cols[idx_ctag * 2 + 1]
+        safe_tag_html = ctag_name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        with name_col:
+            st.markdown(f'<span class="added-tag-label">{safe_tag_html}</span>', unsafe_allow_html=True)
+        with x_col:
+            if st.button(
+                "×",
+                key=f"del_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
+                help=f"Remove {ctag_name}",
+            ):
+                _delete_specific_custom_tag(ctag_name)
+                st.rerun()
 
 # Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
