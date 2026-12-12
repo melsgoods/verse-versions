@@ -542,21 +542,40 @@ st.markdown(
         font-size: 0.88rem;
         font-weight: 600;
         color: #3B3228;
-        margin: 0.25rem 0 0.2rem 0;
+        margin: 0.15rem 0 0 0;
+        line-height: 1.25;
     }
-    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] {
+    .stElementContainer:has(.added-tags-flow-marker) {
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
+        height: 0 !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
-        gap: 0.35rem 0.5rem !important;
+        gap: 0.25rem 0.5rem !important;
         margin-top: 0 !important;
-        margin-bottom: 0.25rem !important;
+        padding-top: 0 !important;
+        margin-bottom: 0.2rem !important;
         align-items: center !important;
+        justify-content: flex-start !important;
     }
-    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
         flex: 0 0 auto !important;
         width: auto !important;
         min-width: 0 !important;
+        max-width: none !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
     }
-    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] .added-tag-label {
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(odd) {
+        margin-right: 0.15rem !important;
+    }
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(even) {
+        margin-right: 0.45rem !important;
+    }
+    .added-tag-label {
         display: inline-flex;
         align-items: center;
         padding: 3px 8px;
@@ -569,7 +588,7 @@ st.markdown(
         line-height: 1.25;
         white-space: nowrap;
     }
-    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] .stButton > button {
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer .stButton > button {
         width: 24px !important;
         height: 24px !important;
         min-width: 24px !important;
@@ -586,7 +605,7 @@ st.markdown(
         line-height: 1 !important;
         box-shadow: none !important;
     }
-    .added-tags-flow-marker + [data-testid="stHorizontalBlock"] .stButton > button:hover {
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer .stButton > button:hover {
         background-color: #D4CBB0 !important;
         color: #1F362D !important;
         border-color: #B2A586 !important;
@@ -663,8 +682,8 @@ st.session_state.selected_tags = list(selected_themes) if selected_themes else [
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
     st.markdown('<div class="added-tags-title">Added Tags:</div>', unsafe_allow_html=True)
-    st.markdown('<div class="added-tags-flow-marker" style="display:none;"></div>', unsafe_allow_html=True)
-    tag_pair_cols = st.columns(len(custom_tags_list) * 2)
+    st.markdown('<div class="added-tags-flow-marker"></div>', unsafe_allow_html=True)
+    tag_pair_cols = st.columns(len(custom_tags_list) * 2, gap="small")
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
         name_col = tag_pair_cols[idx_ctag * 2]
         x_col = tag_pair_cols[idx_ctag * 2 + 1]
