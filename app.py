@@ -546,8 +546,8 @@ st.markdown(
         line-height: 1.25;
     }
     .stElementContainer:has(.added-tags-flow-marker) {
-        margin-bottom: 0 !important;
-        padding-bottom: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
         height: 0 !important;
         min-height: 0 !important;
         overflow: hidden !important;
@@ -555,11 +555,12 @@ st.markdown(
     .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] {
         display: flex !important;
         flex-wrap: wrap !important;
-        gap: 0.35rem 0.5rem !important;
+        justify-content: flex-start !important;
+        align-items: center !important;
+        gap: 0.35rem 0.65rem !important;
         margin-top: 0 !important;
         padding-top: 0 !important;
         margin-bottom: 0.2rem !important;
-        align-items: center !important;
     }
     .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
         flex: 0 0 auto !important;
@@ -568,11 +569,17 @@ st.markdown(
         max-width: none !important;
         padding: 0 !important;
     }
-    .added-tag-unit {
-        display: inline-flex !important;
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > div[data-testid="stVerticalBlock"] {
+        display: flex !important;
+        flex-direction: row !important;
         align-items: center !important;
-        gap: 0.22rem !important;
-        white-space: nowrap !important;
+        gap: 0.25rem !important;
+        width: auto !important;
+    }
+    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > div[data-testid="stVerticalBlock"] > .stElementContainer {
+        width: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
     }
     .added-tag-label {
         display: inline-flex;
