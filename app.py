@@ -345,6 +345,8 @@ if "scroll_trigger_count" not in st.session_state:
     st.session_state.scroll_trigger_count = 0
 if "pills_widget_nonce" not in st.session_state:
     st.session_state.pills_widget_nonce = 0
+if "remove_tag_nonce" not in st.session_state:
+    st.session_state.remove_tag_nonce = 0
 
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
@@ -421,7 +423,7 @@ def _switch_or_clear_email_session():
     st.session_state.email_feedback_msg = ""
 
 
-# --- SUBSECTION: ADDED TAGS & X REMOVAL (HELPERS) ---
+# --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (HELPERS) ---
 def _get_custom_tags():
     # Return user-added tags while keeping DEFAULT_TAGS locked
     default_lower = {t.lower() for t in DEFAULT_TAGS}
@@ -444,7 +446,7 @@ def _add_custom_tag():
 
 
 def _delete_specific_custom_tag(target_tag: str):
-    # Remove a single custom tag immediately without confirmation; default tags stay locked
+    # Remove a single custom tag immediately when picked; default tags stay locked
     default_lower = {t.lower() for t in DEFAULT_TAGS}
     if not target_tag or target_tag.lower() in default_lower:
         return
@@ -455,7 +457,8 @@ def _delete_specific_custom_tag(target_tag: str):
         t for t in st.session_state.selected_tags if t.lower() != target_tag.lower()
     ]
     st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
-# --- END SUBSECTION: ADDED TAGS & X REMOVAL (HELPERS) ---
+    st.session_state.remove_tag_nonce = st.session_state.get("remove_tag_nonce", 0) + 1
+# --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (HELPERS) ---
 
 
 def _restore_saved_entry(entry_data):
@@ -534,93 +537,41 @@ if scroll_seq > 0:
         height=0,
     )
 
-# --- SUBSECTION: ADDED TAGS & X REMOVAL (STYLES) ---
+# --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (STYLES) ---
 st.markdown(
     """
     <style>
-    .added-tags-title {
-        font-size: 0.88rem;
-        font-weight: 600;
-        color: #3B3228;
-        margin: 0.15rem 0 0.15rem 0;
-        line-height: 1.25;
-    }
-    .stElementContainer:has(.added-tags-flow-marker) {
+    .stElementContainer:has(.compact-remove-tag-marker) {
         margin: 0 !important;
         padding: 0 !important;
         height: 0 !important;
         min-height: 0 !important;
         overflow: hidden !important;
     }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        justify-content: flex-start !important;
-        align-items: center !important;
-        gap: 0.35rem 0.65rem !important;
-        margin-top: 0 !important;
-        padding-top: 0 !important;
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer {
+        margin-top: 0.1rem !important;
         margin-bottom: 0.2rem !important;
+        max-width: 190px !important;
     }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
-        flex: 0 0 auto !important;
-        width: auto !important;
-        min-width: 0 !important;
-        max-width: none !important;
-        padding: 0 !important;
-    }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > div[data-testid="stVerticalBlock"] {
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        gap: 0.25rem !important;
-        width: auto !important;
-    }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > div[data-testid="stVerticalBlock"] > .stElementContainer {
-        width: auto !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-    .added-tag-label {
-        display: inline-flex;
-        align-items: center;
-        padding: 3px 8px;
-        border-radius: 8px;
-        background-color: #EFE9DC;
-        border: 1px solid #D6CBB7;
-        color: #3B3228;
-        font-size: 0.84rem;
-        font-weight: 500;
-        line-height: 1.25;
-        white-space: nowrap;
-    }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer .stButton > button {
-        width: 24px !important;
-        height: 24px !important;
-        min-width: 24px !important;
-        min-height: 24px !important;
-        max-width: 24px !important;
-        max-height: 24px !important;
-        padding: 0 !important;
-        border-radius: 5px !important;
-        background-color: #E5DEC9 !important;
-        color: #2C4A3E !important;
-        border: 1px solid #C6BA9F !important;
-        font-size: 0.85rem !important;
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] > label {
+        font-size: 0.84rem !important;
         font-weight: 600 !important;
-        line-height: 1 !important;
-        box-shadow: none !important;
+        color: #3B3228 !important;
+        margin-bottom: 0.1rem !important;
+        padding-bottom: 0 !important;
+        min-height: 0 !important;
     }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer .stButton > button:hover {
-        background-color: #D4CBB0 !important;
-        color: #1F362D !important;
-        border-color: #B2A586 !important;
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] > div {
+        min-height: 32px !important;
+        height: 32px !important;
+        font-size: 0.84rem !important;
+        border-radius: 7px !important;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
-# --- END SUBSECTION: ADDED TAGS & X REMOVAL (STYLES) ---
+# --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (STYLES) ---
 
 # Prevent browser autocomplete suggestions (such as old sample text) on the custom tag input
 st.components.v1.html(
@@ -684,23 +635,19 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# --- SUBSECTION: ADDED TAGS & X REMOVAL (UI & HANDLER) ---
+# --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    st.markdown('<div class="added-tags-title">Added Tags:</div>', unsafe_allow_html=True)
-    st.markdown('<div class="added-tags-flow-marker"></div>', unsafe_allow_html=True)
-    unit_cols = st.columns(len(custom_tags_list), gap="small")
-    for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        safe_tag_html = ctag_name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        with unit_cols[idx_ctag]:
-            st.markdown(f'<span class="added-tag-label">{safe_tag_html}</span>', unsafe_allow_html=True)
-            if st.button(
-                "×",
-                key=f"del_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
-                help=f"Remove {ctag_name}",
-            ):
-                _delete_specific_custom_tag(ctag_name)
-                st.rerun()
+    st.markdown('<div class="compact-remove-tag-marker"></div>', unsafe_allow_html=True)
+    picked_tag_to_remove = st.selectbox(
+        "Remove Tags",
+        options=[""] + custom_tags_list,
+        format_func=lambda val: "Remove Tags" if val == "" else val,
+        key=f"remove_custom_tag_select_{st.session_state.remove_tag_nonce}",
+    )
+    if picked_tag_to_remove:
+        _delete_specific_custom_tag(picked_tag_to_remove)
+        st.rerun()
 
 # Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
@@ -710,7 +657,7 @@ st.text_input(
     on_change=_add_custom_tag,
 )
 st.button("Add Tag", key="add_tag_btn", use_container_width=True, on_click=_add_custom_tag)
-# --- END SUBSECTION: ADDED TAGS & X REMOVAL (UI & HANDLER) ---
+# --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
 
 # Line bar between Add Tag and the save button
 st.markdown("---")
