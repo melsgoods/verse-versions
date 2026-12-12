@@ -324,7 +324,7 @@ if verse_query and active_codes:
 # ==========================================
 # 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
 # ==========================================
-# Default theme tag choices available for tagging study notes
+# Default theme tag options shown for tagging study notes
 DEFAULT_TAGS = [
     "Faith", "Grace", "Mercy", "Salvation", "Love", "Prayer", "Righteousness",
     "Truth", "Glory", "Wisdom", "Guidance", "Obedience", "Discipline",
@@ -332,7 +332,7 @@ DEFAULT_TAGS = [
     "Strength", "Courage", "Rest", "Refuge", "Healing", "Provision",
 ]
 
-# Initialize session state for tags, selected themes, saved entries, and study notes
+# Initialize session state keys used for tags, saved entries, notes, and scroll actions
 if "available_tags" not in st.session_state:
     st.session_state.available_tags = list(DEFAULT_TAGS)
 if "selected_tags" not in st.session_state:
@@ -341,6 +341,8 @@ if "saved_translation_entries" not in st.session_state:
     st.session_state.saved_translation_entries = []
 if "study_notes_area" not in st.session_state:
     st.session_state.study_notes_area = ""
+if "scroll_to_top_on_next_run" not in st.session_state:
+    st.session_state.scroll_to_top_on_next_run = False
 
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
@@ -354,18 +356,18 @@ if "email_feedback_msg" not in st.session_state:
 
 
 def _normalize_email(raw_email: str) -> str:
-    # Removes extra spaces and lowercases email for consistent matching
+    # Trim extra whitespace and lowercase email so lookups match consistently
     return (raw_email or "").strip().lower()
 
 
 def _is_valid_email(email: str) -> bool:
-    # Checks for a basic name@domain.tld structure
+    # Basic email format check (non-empty local part, single '@', and domain with a dot)
     parts = email.split("@")
     return len(parts) == 2 and bool(parts[0]) and "." in parts[1]
 
 
 def _load_entries_for_email(email: str):
-    # Looks up entries stored under this email (replace with DB query when DB sync is connected)
+    # Return copies of entries stored under this email (replace with database lookup when connected)
     clean_email = _normalize_email(email)
     if not clean_email:
         return []
@@ -373,7 +375,7 @@ def _load_entries_for_email(email: str):
 
 
 def _sync_active_email_entries():
-    # Mirrors the current saved entries list into the active email store when signed in
+    # Keep the signed-in email's saved list synced with any edits, reorders, or deletes
     active_email = _normalize_email(st.session_state.user_email)
     if active_email:
         st.session_state.saved_entries_by_email[active_email] = [
@@ -382,13 +384,13 @@ def _sync_active_email_entries():
 
 
 def _save_entry_for_active_email(entry_payload: dict):
-    # Saves entry to the current visit list and keys a copy by the active email if set
+    # Add new saved entry at the top of the current list and sync to active email if present
     st.session_state.saved_translation_entries.insert(0, entry_payload)
     _sync_active_email_entries()
 
 
 def _apply_email_from_input(raw_value: str):
-    # Validates and saves email when the user presses Enter or clicks Save & Stay Updated
+    # Validate email input, set active email, and restore any entries saved under it
     cleaned = _normalize_email(raw_value)
     if not cleaned:
         st.session_state.email_feedback_msg = "Enter an email address to save progress."
@@ -405,13 +407,12 @@ def _apply_email_from_input(raw_value: str):
 
 
 def _on_inline_email_enter():
-    # Runs when the user presses Enter inside the inline email text input
+    # Trigger email validation/save when the user presses Enter in the email field
     _apply_email_from_input(st.session_state.get("inline_save_email_input", ""))
 
 
 def _switch_or_clear_email_session():
-    # Clears active email and displayed entries on a shared screen while keeping
-    # email-keyed entries available for when that email is entered again later
+    # Clear active email and visible items for shared-device privacy while keeping email-keyed copies
     st.session_state.user_email = ""
     st.session_state.saved_translation_entries = []
     st.session_state.confirm_clear_email = False
@@ -419,7 +420,7 @@ def _switch_or_clear_email_session():
 
 
 def _add_custom_tag():
-    # Cleans and title-cases a custom tag, adds it to tags/selection, and clears the input
+    # Clean spacing/casing on custom tag, add it to available & selected tags, and clear input
     raw_val = st.session_state.get("custom_tag_input", "")
     cleaned_tag = " ".join(raw_val.strip().split()).title()
     if cleaned_tag:
@@ -433,7 +434,7 @@ def _add_custom_tag():
 
 
 def _restore_saved_entry(entry_data):
-    # Restores saved card order, checkboxes, study notes, and theme tags to the top view
+    # Restore saved translation order, checkboxes, notes, and tags to the top grid, then scroll up
     restored_order = list(entry_data.get("card_order") or TRANSLATIONS.keys())
     st.session_state.active_order = restored_order
     st.session_state.sync_checkboxes_from_order = True
@@ -457,14 +458,39 @@ def _restore_saved_entry(entry_data):
                 normalized_tags.append(matched_tag)
         st.session_state.selected_tags = normalized_tags
         st.session_state.note_theme_pills = list(normalized_tags)
+    st.session_state.scroll_to_top_on_next_run = True
 
+
+# Scroll the page back to the top after applying a saved card order to the top grid
+if st.session_state.get("scroll_to_top_on_next_run", False):
+    st.session_state.scroll_to_top_on_next_run = False
+    st.markdown(
+        """
+        <script>
+        (function() {
+            const scrollTopNow = () => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                document.documentElement.scrollTop = 0;
+                document.body.scrollTop = 0;
+                if (window.parent && window.parent.scrollTo) {
+                    window.parent.scrollTo({ top: 0, behavior: "smooth" });
+                }
+            };
+            scrollTopNow();
+            setTimeout(scrollTopNow, 80);
+            setTimeout(scrollTopNow, 250);
+        })();
+        </script>
+        """,
+        unsafe_allow_html=True,
+    )
 
 # Divider and heading for Personal Study Notes
 st.markdown("---")
 st.subheader("📝 Personal Study Notes")
 st.write(f"Jot down your thoughts and takeaways for **{verse_query}**:")
 
-# Note text area for the current verse
+# Note text area bound to session state so it can be edited and restored cleanly
 user_notes = st.text_area(
     "Study Notes:",
     placeholder="Type your personal insights or observations here...",
@@ -487,7 +513,7 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Custom tag input and Add Tag button
+# Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
     "Add a tag name:",
     placeholder="Type a tag name and press Enter or click Add Tag",
@@ -516,8 +542,7 @@ if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_ta
 active_email = _normalize_email(st.session_state.user_email)
 
 if not active_email:
-    # Shown when no email is entered: visit notice, unlabelled email input (Enter works),
-    # submit button, and non-underlined Privacy Policy link pointing to /privacy
+    # Shown when no email is entered: visit notice, email input, submit button, and Privacy Policy link
     st.caption(
         "The button above only saves your verse layouts, notes and tags below for this visit. "
         "Don't lose your work. Enter your email below to retrieve your progress everytime you visit. Plus get notified "
@@ -542,8 +567,7 @@ if not active_email:
         unsafe_allow_html=True,
     )
 else:
-    # Once an email is active, hide the visit notice and Privacy Policy link;
-    # show "Saved under <email>" above a full-width Sign Out button with white text
+    # Once an email is active, display the signed-in email and Sign Out button with confirmation guard
     st.markdown(
         """
         <style>
@@ -558,7 +582,7 @@ else:
     if st.button("Sign Out", key="change_email_btn", type="primary", use_container_width=True):
         st.session_state.confirm_clear_email = True
 
-    # Shared-device warning and confirm/cancel buttons before clearing active session view
+    # Two-step confirmation before clearing active session view on shared devices
     if st.session_state.confirm_clear_email:
         st.warning(
             "Signing out removes the active email and clears saved items shown on this screen "
@@ -590,17 +614,32 @@ if st.session_state.saved_translation_entries:
         order_list = list(item["card_order"]) if item["card_order"] else list(TRANSLATIONS.keys())
         order_display = " → ".join(order_list)
         confirm_del_key = f"confirm_delete_entry_{idx_entry}"
+        open_layout_key = f"saved_layout_open_{idx_entry}"
+        if open_layout_key not in st.session_state:
+            st.session_state[open_layout_key] = False
 
+        # Entry header: verse reference, card order summary, saved notes, and theme tag pills
         st.markdown(f"**{item['verse']}** `{order_display}`")
         st.write(item["notes"])
         if item["tags"]:
             pills_html = "".join(f'<span style="{pill_style}">{tag_name}</span>' for tag_name in item["tags"])
             st.markdown(f"<div>{pills_html}</div>", unsafe_allow_html=True)
         st.write("")
-        with st.expander("↩ Load This Card Layout", expanded=False):
+
+        # Toggle button that stays open across arrow clicks until toggled off or applied
+        toggle_label = (
+            "▴ Hide This Card Layout"
+            if st.session_state[open_layout_key]
+            else "↩ Load This Card Layout"
+        )
+        if st.button(toggle_label, key=f"toggle_saved_layout_{idx_entry}", use_container_width=True):
+            st.session_state[open_layout_key] = not st.session_state[open_layout_key]
+            st.rerun()
+
+        if st.session_state[open_layout_key]:
             saved_match = re.match(r"^\s*([1-3]?\s*[A-Za-z]+)\s+(\d+):(\d+)\s*$", item["verse"])
 
-            # 2-column grid with directional reorder arrows matching the top comparison section
+            # 2-column saved card grid with Left, Right, Up, and Down reorder controls
             for row_start in range(0, len(order_list), 2):
                 saved_cols = st.columns(2)
                 for col_offset in range(2):
@@ -645,7 +684,7 @@ if st.session_state.saved_translation_entries:
                             unsafe_allow_html=True,
                         )
 
-                        # Directional Controls (Left, Right, Up, Down) for this saved entry
+                        # Directional buttons keep this layout drawer open after swapping cards
                         s_l, s_r, s_u, s_d = st.columns(4)
                         with s_l:
                             if card_idx > 0 and card_idx % 2 == 1 and st.button(
@@ -659,6 +698,7 @@ if st.session_state.saved_translation_entries:
                                     order_list[card_idx],
                                 )
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
                         with s_r:
@@ -673,6 +713,7 @@ if st.session_state.saved_translation_entries:
                                     order_list[card_idx],
                                 )
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
                         with s_u:
@@ -687,6 +728,7 @@ if st.session_state.saved_translation_entries:
                                     order_list[card_idx],
                                 )
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
                         with s_d:
@@ -701,10 +743,11 @@ if st.session_state.saved_translation_entries:
                                     order_list[card_idx],
                                 )
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
 
-            # Action row: Apply to Top Grid (left) + Confirm Delete (right)
+            # Action row: Apply to Top Grid on the left + two-step Confirm/Cancel Delete on the right
             apply_col, delete_col = st.columns([2, 1], vertical_alignment="center")
             with apply_col:
                 st.button(
@@ -722,6 +765,7 @@ if st.session_state.saved_translation_entries:
                         use_container_width=True,
                     ):
                         st.session_state[confirm_del_key] = True
+                        st.session_state[open_layout_key] = True
                         st.rerun()
                 else:
                     del_yes, del_no = st.columns(2)
@@ -734,6 +778,7 @@ if st.session_state.saved_translation_entries:
                         ):
                             st.session_state.saved_translation_entries.pop(idx_entry)
                             st.session_state.pop(confirm_del_key, None)
+                            st.session_state.pop(open_layout_key, None)
                             _sync_active_email_entries()
                             st.rerun()
                     with del_no:
@@ -743,6 +788,7 @@ if st.session_state.saved_translation_entries:
                             use_container_width=True,
                         ):
                             st.session_state[confirm_del_key] = False
+                            st.session_state[open_layout_key] = True
                             st.rerun()
 # ==========================================
 # END SECTION 4
