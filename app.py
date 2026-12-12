@@ -549,7 +549,7 @@ st.markdown(
         overflow: hidden !important;
     }
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer {
-        margin-top: -0.45rem !important;
+        margin-top: -0.75rem !important;
         padding-top: 0 !important;
         margin-bottom: 0.15rem !important;
         max-width: 190px !important;
@@ -561,8 +561,12 @@ st.markdown(
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] > div {
         min-height: 32px !important;
         height: 32px !important;
-        font-size: 0.84rem !important;
+        font-size: 0.78rem !important;
         border-radius: 7px !important;
+    }
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] span,
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div {
+        font-size: 0.78rem !important;
     }
     </style>
     """,
