@@ -899,4 +899,41 @@ if st.session_state.saved_translation_entries:
                     key=f"apply_layout_{idx_entry}",
                     on_click=_restore_saved_entry,
                     args=(item,),
-                    use
+                    use_container_width=True,
+                )
+            with delete_col:
+                if not st.session_state.get(confirm_del_key, False):
+                    if st.button(
+                        "🗑️ Delete",
+                        key=f"btn_delete_saved_{idx_entry}",
+                        use_container_width=True,
+                    ):
+                        st.session_state[confirm_del_key] = True
+                        st.session_state[open_layout_key] = True
+                        st.rerun()
+                else:
+                    del_yes, del_no = st.columns(2)
+                    with del_yes:
+                        if st.button(
+                            "Confirm",
+                            key=f"btn_confirm_delete_saved_{idx_entry}",
+                            type="primary",
+                            use_container_width=True,
+                        ):
+                            st.session_state.saved_translation_entries.pop(idx_entry)
+                            st.session_state.pop(confirm_del_key, None)
+                            st.session_state.pop(open_layout_key, None)
+                            _sync_active_email_entries()
+                            st.rerun()
+                    with del_no:
+                        if st.button(
+                            "Cancel",
+                            key=f"btn_cancel_delete_saved_{idx_entry}",
+                            use_container_width=True,
+                        ):
+                            st.session_state[confirm_del_key] = False
+                            st.session_state[open_layout_key] = True
+                            st.rerun()
+# ==========================================
+# END SECTION 4
+# ==========================================
