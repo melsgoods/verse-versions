@@ -372,13 +372,19 @@ def _load_entries_for_email(email: str):
     return [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
 
 
+def _sync_active_email_entries():
+    # Mirrors the current saved entries list into the active email store when signed in
+    active_email = _normalize_email(st.session_state.user_email)
+    if active_email:
+        st.session_state.saved_entries_by_email[active_email] = [
+            dict(item) for item in st.session_state.saved_translation_entries
+        ]
+
+
 def _save_entry_for_active_email(entry_payload: dict):
     # Saves entry to the current visit list and keys a copy by the active email if set
     st.session_state.saved_translation_entries.insert(0, entry_payload)
-    active_email = _normalize_email(st.session_state.user_email)
-    if active_email:
-        existing = st.session_state.saved_entries_by_email.setdefault(active_email, [])
-        existing.insert(0, dict(entry_payload))
+    _sync_active_email_entries()
 
 
 def _apply_email_from_input(raw_value: str):
@@ -581,8 +587,10 @@ if st.session_state.saved_translation_entries:
     for idx_entry, item in enumerate(st.session_state.saved_translation_entries):
         if idx_entry > 0:
             st.markdown("---")
-        order_list = item["card_order"] if item["card_order"] else list(TRANSLATIONS.keys())
+        order_list = list(item["card_order"]) if item["card_order"] else list(TRANSLATIONS.keys())
         order_display = " → ".join(order_list)
+        confirm_del_key = f"confirm_delete_entry_{idx_entry}"
+
         st.markdown(f"**{item['verse']}** `{order_display}`")
         st.write(item["notes"])
         if item["tags"]:
@@ -591,45 +599,151 @@ if st.session_state.saved_translation_entries:
         st.write("")
         with st.expander("↩ Load This Card Layout", expanded=False):
             saved_match = re.match(r"^\s*([1-3]?\s*[A-Za-z]+)\s+(\d+):(\d+)\s*$", item["verse"])
-            for card_idx, code_key in enumerate(order_list):
-                if code_key not in TRANSLATIONS:
-                    continue
-                full_ver_title = FULL_NAMES[code_key]
-                card_verse_text = "Verse not found in this translation."
-                card_ref_inline = item["verse"]
-                if saved_match:
-                    sb_name = saved_match.group(1).strip()
-                    sc_num = int(saved_match.group(2))
-                    sv_num = int(saved_match.group(3))
-                    s_df = load_bible_data(TRANSLATIONS[code_key])
-                    s_row, s_chap = lookup_verse_row(s_df, sb_name, sc_num, sv_num, code_key)
-                    if s_row is not None:
-                        st_col = "Text" if "Text" in s_row.index else "text"
-                        card_verse_text = s_row[st_col]
-                        fmt_book = sb_name.title()
-                        card_ref_inline = f"{fmt_book} {s_chap}:{sv_num}"
-                        if s_chap != sc_num:
-                            card_ref_inline = (
-                                f"{fmt_book} {s_chap}:{sv_num} "
-                                f"(KJV/ASV {fmt_book} {sc_num}:{sv_num})"
-                            )
-                st.markdown(
-                    f"""
-                    <div class="notepad-card">
-                        <div>
-                            <p class="card-title">{full_ver_title}</p>
-                            <p class="card-verse">
-                                "{card_verse_text}"
-                                <span style="font-style: italic; font-weight: normal; color: #5C4B37;"> — {card_ref_inline}</span>
-                            </p>
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
+
+            # 2-column grid with directional reorder arrows matching the top comparison section
+            for row_start in range(0, len(order_list), 2):
+                saved_cols = st.columns(2)
+                for col_offset in range(2):
+                    card_idx = row_start + col_offset
+                    if card_idx >= len(order_list):
+                        break
+                    code_key = order_list[card_idx]
+                    if code_key not in TRANSLATIONS:
+                        continue
+                    full_ver_title = FULL_NAMES[code_key]
+                    card_verse_text = "Verse not found in this translation."
+                    card_ref_inline = item["verse"]
+                    if saved_match:
+                        sb_name = saved_match.group(1).strip()
+                        sc_num = int(saved_match.group(2))
+                        sv_num = int(saved_match.group(3))
+                        s_df = load_bible_data(TRANSLATIONS[code_key])
+                        s_row, s_chap = lookup_verse_row(s_df, sb_name, sc_num, sv_num, code_key)
+                        if s_row is not None:
+                            st_col = "Text" if "Text" in s_row.index else "text"
+                            card_verse_text = s_row[st_col]
+                            fmt_book = sb_name.title()
+                            card_ref_inline = f"{fmt_book} {s_chap}:{sv_num}"
+                            if s_chap != sc_num:
+                                card_ref_inline = (
+                                    f"{fmt_book} {s_chap}:{sv_num} "
+                                    f"(KJV/ASV {fmt_book} {sc_num}:{sv_num})"
+                                )
+                    with saved_cols[col_offset]:
+                        st.markdown(
+                            f"""
+                            <div class="notepad-card">
+                                <div>
+                                    <p class="card-title">{full_ver_title}</p>
+                                    <p class="card-verse">
+                                        "{card_verse_text}"
+                                        <span style="font-style: italic; font-weight: normal; color: #5C4B37;"> — {card_ref_inline}</span>
+                                    </p>
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+
+                        # Directional Controls (Left, Right, Up, Down) for this saved entry
+                        s_l, s_r, s_u, s_d = st.columns(4)
+                        with s_l:
+                            if card_idx > 0 and card_idx % 2 == 1 and st.button(
+                                "◀",
+                                key=f"saved_left_{idx_entry}_{code_key}_{card_idx}",
+                                use_container_width=True,
+                                help="Move Left",
+                            ):
+                                order_list[card_idx], order_list[card_idx - 1] = (
+                                    order_list[card_idx - 1],
+                                    order_list[card_idx],
+                                )
+                                st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                _sync_active_email_entries()
+                                st.rerun()
+                        with s_r:
+                            if card_idx < len(order_list) - 1 and card_idx % 2 == 0 and st.button(
+                                "▶",
+                                key=f"saved_right_{idx_entry}_{code_key}_{card_idx}",
+                                use_container_width=True,
+                                help="Move Right",
+                            ):
+                                order_list[card_idx], order_list[card_idx + 1] = (
+                                    order_list[card_idx + 1],
+                                    order_list[card_idx],
+                                )
+                                st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                _sync_active_email_entries()
+                                st.rerun()
+                        with s_u:
+                            if card_idx >= 2 and st.button(
+                                "▲",
+                                key=f"saved_up_{idx_entry}_{code_key}_{card_idx}",
+                                use_container_width=True,
+                                help="Move Up",
+                            ):
+                                order_list[card_idx], order_list[card_idx - 2] = (
+                                    order_list[card_idx - 2],
+                                    order_list[card_idx],
+                                )
+                                st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                _sync_active_email_entries()
+                                st.rerun()
+                        with s_d:
+                            if card_idx < len(order_list) - 2 and st.button(
+                                "▼",
+                                key=f"saved_down_{idx_entry}_{code_key}_{card_idx}",
+                                use_container_width=True,
+                                help="Move Down",
+                            ):
+                                order_list[card_idx], order_list[card_idx + 2] = (
+                                    order_list[card_idx + 2],
+                                    order_list[card_idx],
+                                )
+                                st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
+                                _sync_active_email_entries()
+                                st.rerun()
+
+            # Action row: Apply to Top Grid (left) + Confirm Delete (right)
+            apply_col, delete_col = st.columns([2, 1], vertical_alignment="center")
+            with apply_col:
+                st.button(
+                    "Apply This Card Order to Top Grid",
+                    key=f"apply_layout_{idx_entry}",
+                    on_click=_restore_saved_entry,
+                    args=(item,),
+                    use_container_width=True,
                 )
-            st.button(
-                "Apply This Card Order to Top Grid",
-                key=f"apply_layout_{idx_entry}",
-                on_click=_restore_saved_entry,
-                args=(item,),
-            )
+            with delete_col:
+                if not st.session_state.get(confirm_del_key, False):
+                    if st.button(
+                        "🗑️ Delete",
+                        key=f"btn_delete_saved_{idx_entry}",
+                        use_container_width=True,
+                    ):
+                        st.session_state[confirm_del_key] = True
+                        st.rerun()
+                else:
+                    del_yes, del_no = st.columns(2)
+                    with del_yes:
+                        if st.button(
+                            "Confirm",
+                            key=f"btn_confirm_delete_saved_{idx_entry}",
+                            type="primary",
+                            use_container_width=True,
+                        ):
+                            st.session_state.saved_translation_entries.pop(idx_entry)
+                            st.session_state.pop(confirm_del_key, None)
+                            _sync_active_email_entries()
+                            st.rerun()
+                    with del_no:
+                        if st.button(
+                            "Cancel",
+                            key=f"btn_cancel_delete_saved_{idx_entry}",
+                            use_container_width=True,
+                        ):
+                            st.session_state[confirm_del_key] = False
+                            st.rerun()
+# ==========================================
+# END SECTION 4
+# ==========================================
