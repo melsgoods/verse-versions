@@ -343,8 +343,6 @@ if "study_notes_area" not in st.session_state:
     st.session_state.study_notes_area = ""
 if "scroll_trigger_count" not in st.session_state:
     st.session_state.scroll_trigger_count = 0
-if "pills_widget_nonce" not in st.session_state:
-    st.session_state.pills_widget_nonce = 0
 
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
@@ -427,8 +425,17 @@ def _get_custom_tags():
     return [t for t in st.session_state.available_tags if t.lower() not in default_lower]
 
 
+def _sync_theme_pills_state():
+    # Keep note_theme_pills widget state aligned with available_tags and selected_tags
+    valid_selected = [
+        t for t in st.session_state.selected_tags if t in st.session_state.available_tags
+    ]
+    st.session_state.selected_tags = valid_selected
+    st.session_state["note_theme_pills"] = list(valid_selected)
+
+
 def _add_custom_tag():
-    # Clean spacing/casing on custom tag, add it to available & selected tags, bump pill key nonce, and clear input
+    # Clean spacing/casing on custom tag, add it to available & selected tags, sync pills, and clear input
     raw_val = st.session_state.get("custom_tag_input", "")
     cleaned_tag = " ".join(raw_val.strip().split()).title()
     if cleaned_tag:
@@ -438,7 +445,7 @@ def _add_custom_tag():
             st.session_state.available_tags.append(final_tag)
         if final_tag not in st.session_state.selected_tags:
             st.session_state.selected_tags.append(final_tag)
-        st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
+        _sync_theme_pills_state()
         st.session_state.custom_tag_input = ""
 
 
@@ -453,7 +460,7 @@ def _delete_specific_custom_tag(target_tag: str):
     st.session_state.selected_tags = [
         t for t in st.session_state.selected_tags if t.lower() != target_tag.lower()
     ]
-    st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
+    _sync_theme_pills_state()
 
 
 def _restore_saved_entry(entry_data):
@@ -477,7 +484,7 @@ def _restore_saved_entry(entry_data):
             if matched_active and matched_active not in active_restored_tags:
                 active_restored_tags.append(matched_active)
         st.session_state.selected_tags = active_restored_tags
-        st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
+        st.session_state["note_theme_pills"] = list(active_restored_tags)
     st.session_state.scroll_trigger_count = st.session_state.get("scroll_trigger_count", 0) + 1
 
 
@@ -558,26 +565,6 @@ st.markdown(
         color: #1F362D !important;
         border-color: #B2A586 !important;
     }
-    .custom-x-paired-row {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        margin-right: 0.45rem;
-        margin-top: 0.25rem;
-        margin-bottom: 0.25rem;
-    }
-    .custom-x-tag-badge {
-        display: inline-flex;
-        align-items: center;
-        background-color: #EFE9DC;
-        color: #3B3228;
-        border: 1px solid #D6CBB7;
-        border-radius: 999px;
-        padding: 3px 10px;
-        font-size: 0.84rem;
-        font-weight: 500;
-        line-height: 1.25;
-    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -632,42 +619,32 @@ user_notes = st.text_area(
 st.markdown("---")
 
 # Multi-select theme pills including both default and added custom tags (selectable/unselectable)
-valid_selected = [
-    t for t in st.session_state.selected_tags if t in st.session_state.available_tags
-]
-pills_key = f"note_theme_pills_{st.session_state.pills_widget_nonce}"
+if "note_theme_pills" not in st.session_state:
+    st.session_state["note_theme_pills"] = [
+        t for t in st.session_state.selected_tags if t in st.session_state.available_tags
+    ]
 selected_themes = st.pills(
     "Tag Note Theme:",
     st.session_state.available_tags,
-    default=valid_selected,
     selection_mode="multi",
-    key=pills_key,
+    key="note_theme_pills",
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Compact circle X controls paired tightly with custom tags using matching pill colors and spacing
+# Compact circle X removal buttons for custom tags right below the pills (no duplicate pill row)
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    paired_cols = st.columns(
-        [1.4] * len(custom_tags_list) + [max(1, 12 - int(round(1.4 * len(custom_tags_list))))],
-        vertical_alignment="center",
-    )
+    x_cols = st.columns([1] * len(custom_tags_list) + [max(1, 12 - len(custom_tags_list))], vertical_alignment="center")
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        with paired_cols[idx_ctag]:
-            st.markdown('<div class="custom-x-paired-row">', unsafe_allow_html=True)
-            st.markdown(
-                f'<span class="custom-x-tag-badge">{ctag_name}</span>',
-                unsafe_allow_html=True,
-            )
+        with x_cols[idx_ctag]:
             st.markdown('<div class="circle-x-wrap">', unsafe_allow_html=True)
             if st.button(
                 "×",
-                key=f"circle_x_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
+                key=f"circle_x_custom_tag_{ctag_name}",
                 help=f"Remove {ctag_name}",
             ):
                 _delete_specific_custom_tag(ctag_name)
                 st.rerun()
-            st.markdown("</div>", unsafe_allow_html=True)
             st.markdown("</div>", unsafe_allow_html=True)
 
 # Custom tag text input (Enter submits) and Add Tag button
