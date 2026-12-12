@@ -549,17 +549,14 @@ st.markdown(
         overflow: hidden !important;
     }
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer {
-        margin-top: 0.1rem !important;
-        margin-bottom: 0.2rem !important;
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        margin-bottom: 0.15rem !important;
         max-width: 190px !important;
     }
-    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] > label {
-        font-size: 0.84rem !important;
-        font-weight: 600 !important;
-        color: #3B3228 !important;
-        margin-bottom: 0.1rem !important;
-        padding-bottom: 0 !important;
-        min-height: 0 !important;
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
     }
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] > div {
         min-height: 32px !important;
@@ -636,19 +633,6 @@ selected_themes = st.pills(
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
 # --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
-custom_tags_list = _get_custom_tags()
-if custom_tags_list:
-    st.markdown('<div class="compact-remove-tag-marker"></div>', unsafe_allow_html=True)
-    picked_tag_to_remove = st.selectbox(
-        "Remove Tags",
-        options=[""] + custom_tags_list,
-        format_func=lambda val: "Remove Tags" if val == "" else val,
-        key=f"remove_custom_tag_select_{st.session_state.remove_tag_nonce}",
-    )
-    if picked_tag_to_remove:
-        _delete_specific_custom_tag(picked_tag_to_remove)
-        st.rerun()
-
 # Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
     "Add a tag name:",
@@ -657,9 +641,23 @@ st.text_input(
     on_change=_add_custom_tag,
 )
 st.button("Add Tag", key="add_tag_btn", use_container_width=True, on_click=_add_custom_tag)
+
+custom_tags_list = _get_custom_tags()
+if custom_tags_list:
+    st.markdown('<div class="compact-remove-tag-marker"></div>', unsafe_allow_html=True)
+    picked_tag_to_remove = st.selectbox(
+        "Remove Tags",
+        options=[""] + custom_tags_list,
+        format_func=lambda val: "Remove Tags" if val == "" else val,
+        label_visibility="collapsed",
+        key=f"remove_custom_tag_select_{st.session_state.remove_tag_nonce}",
+    )
+    if picked_tag_to_remove:
+        _delete_specific_custom_tag(picked_tag_to_remove)
+        st.rerun()
 # --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
 
-# Line bar between Add Tag and the save button
+# Line bar between tag controls and the save button
 st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
