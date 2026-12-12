@@ -568,6 +568,27 @@ st.markdown(
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div {
         font-size: 0.78rem !important;
     }
+    /* Tighten gap between the cards section and Personal Study Notes divider/heading */
+    .stElementContainer:has(.study-notes-top-marker) {
+        margin: 0 !important;
+        padding: 0 !important;
+        height: 0 !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer {
+        margin-top: -0.65rem !important;
+        margin-bottom: 0.35rem !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
+        margin-top: 0.15rem !important;
+        margin-bottom: 0.35rem !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
+        margin-top: 0.1rem !important;
+        padding-top: 0 !important;
+        margin-bottom: 0.25rem !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -606,7 +627,8 @@ st.components.v1.html(
     height=0,
 )
 
-# Divider and heading for Personal Study Notes
+# Divider and heading for Personal Study Notes (tightened spacing below cards grid)
+st.markdown('<div class="study-notes-top-marker"></div>', unsafe_allow_html=True)
 st.markdown("---")
 st.subheader("📝 Personal Study Notes")
 st.write(f"Jot down your thoughts and takeaways for **{verse_query}**:")
