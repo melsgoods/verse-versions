@@ -532,49 +532,57 @@ if scroll_seq > 0:
         height=0,
     )
 
-# Styling for circle X buttons matching the existing app palette and autocomplete suppression
+# Styling for square X buttons, separate Added Tags section spacing, and autocomplete suppression
 st.markdown(
     """
     <style>
-    .circle-x-wrap .stButton > button {
-        width: 24px !important;
-        height: 24px !important;
-        min-width: 24px !important;
-        min-height: 24px !important;
-        max-width: 24px !important;
-        max-height: 24px !important;
+    .square-x-btn .stButton > button {
+        width: 26px !important;
+        height: 26px !important;
+        min-width: 26px !important;
+        min-height: 26px !important;
+        max-width: 26px !important;
+        max-height: 26px !important;
         padding: 0 !important;
-        border-radius: 999px !important;
+        border-radius: 6px !important;
         background-color: #E5DEC9 !important;
         color: #2C4A3E !important;
         border: 1px solid #C6BA9F !important;
-        font-size: 0.82rem !important;
+        font-size: 0.85rem !important;
         font-weight: 600 !important;
         line-height: 1 !important;
         box-shadow: none !important;
     }
-    .circle-x-wrap .stButton > button:hover {
+    .square-x-btn .stButton > button:hover {
         background-color: #D4CBB0 !important;
         color: #1F362D !important;
         border-color: #B2A586 !important;
     }
-    .custom-x-inline-bar {
+    .added-tags-heading {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: #3B3228;
+        margin: 0.35rem 0 0.25rem 0;
+    }
+    .added-tags-list {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.45rem;
-        margin-top: 0.25rem;
-        margin-bottom: 0.35rem;
+        margin: 0 0 0.3rem 0;
     }
-    .custom-x-pair {
+    .added-tag-item {
         display: inline-flex;
         align-items: center;
-        gap: 0.2rem;
-        white-space: nowrap;
-        flex-shrink: 0;
+        gap: 0.3rem;
+        padding: 3px 6px 3px 10px;
+        border-radius: 8px;
+        background-color: #EFE9DC;
+        border: 1px solid #D6CBB7;
+        color: #3B3228;
         font-size: 0.84rem;
         font-weight: 500;
-        color: #3B3228;
+        white-space: nowrap;
     }
     </style>
     """,
@@ -643,16 +651,17 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Inline circle X remove controls paired directly with custom tag names (no duplicate pill row)
+# Separate Added Tags section with compact spacing and small square X buttons (no "Delete" text)
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    st.markdown('<div class="custom-x-inline-bar">', unsafe_allow_html=True)
+    st.markdown('<div class="added-tags-heading">Added Tags:</div>', unsafe_allow_html=True)
+    st.markdown('<div class="added-tags-list">', unsafe_allow_html=True)
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        st.markdown(f'<span class="custom-x-pair">{ctag_name}</span>', unsafe_allow_html=True)
-        st.markdown('<div class="circle-x-wrap">', unsafe_allow_html=True)
+        st.markdown(f'<span class="added-tag-item">{ctag_name}</span>', unsafe_allow_html=True)
+        st.markdown('<div class="square-x-btn">', unsafe_allow_html=True)
         if st.button(
             "×",
-            key=f"circle_x_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
+            key=f"square_x_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
             help=f"Remove {ctag_name}",
         ):
             _delete_specific_custom_tag(ctag_name)
