@@ -542,7 +542,7 @@ st.markdown(
         font-size: 0.88rem;
         font-weight: 600;
         color: #3B3228;
-        margin: 0.15rem 0 0 0;
+        margin: 0.15rem 0 0.15rem 0;
         line-height: 1.25;
     }
     .stElementContainer:has(.added-tags-flow-marker) {
@@ -553,27 +553,26 @@ st.markdown(
         overflow: hidden !important;
     }
     .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] {
+        display: flex !important;
         flex-wrap: wrap !important;
-        gap: 0.25rem 0.5rem !important;
+        gap: 0.35rem 0.5rem !important;
         margin-top: 0 !important;
         padding-top: 0 !important;
         margin-bottom: 0.2rem !important;
         align-items: center !important;
-        justify-content: flex-start !important;
     }
     .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
         flex: 0 0 auto !important;
         width: auto !important;
         min-width: 0 !important;
         max-width: none !important;
-        padding-left: 0 !important;
-        padding-right: 0 !important;
+        padding: 0 !important;
     }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(odd) {
-        margin-right: 0.15rem !important;
-    }
-    .stElementContainer:has(.added-tags-flow-marker) + .stElementContainer [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(even) {
-        margin-right: 0.45rem !important;
+    .added-tag-unit {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 0.22rem !important;
+        white-space: nowrap !important;
     }
     .added-tag-label {
         display: inline-flex;
@@ -683,14 +682,11 @@ custom_tags_list = _get_custom_tags()
 if custom_tags_list:
     st.markdown('<div class="added-tags-title">Added Tags:</div>', unsafe_allow_html=True)
     st.markdown('<div class="added-tags-flow-marker"></div>', unsafe_allow_html=True)
-    tag_pair_cols = st.columns(len(custom_tags_list) * 2, gap="small")
+    unit_cols = st.columns(len(custom_tags_list), gap="small")
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        name_col = tag_pair_cols[idx_ctag * 2]
-        x_col = tag_pair_cols[idx_ctag * 2 + 1]
         safe_tag_html = ctag_name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        with name_col:
+        with unit_cols[idx_ctag]:
             st.markdown(f'<span class="added-tag-label">{safe_tag_html}</span>', unsafe_allow_html=True)
-        with x_col:
             if st.button(
                 "×",
                 key=f"del_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
