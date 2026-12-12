@@ -324,12 +324,12 @@ if verse_query and active_codes:
 # ==========================================
 # 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
 # ==========================================
-# Default theme tag options shown for tagging study notes
+# Default theme tag options shown for tagging study notes (default tags are locked)
 DEFAULT_TAGS = [
     "Faith", "Grace", "Mercy", "Salvation", "Love", "Prayer", "Righteousness",
-    "Truth", "Glory", "Wisdom", "Guidance", "Obedience", "Discipline",
-    "Patience", "Humility", "Discernment", "Peace", "Comfort", "Hope", "Joy",
-    "Strength", "Courage", "Rest", "Refuge", "Healing", "Provision",
+    "Truth", "Glory", "Wisdom", "Guidance", "Patience", "Humility",
+    "Discernment", "Peace", "Comfort", "Hope", "Joy", "Strength", "Courage",
+    "Rest", "Refuge", "Healing", "Provision",
 ]
 
 # Initialize session state keys used for tags, saved entries, notes, and scroll actions
@@ -419,6 +419,12 @@ def _switch_or_clear_email_session():
     st.session_state.email_feedback_msg = ""
 
 
+def _get_custom_tags():
+    # Return user-added tags while keeping DEFAULT_TAGS locked
+    default_lower = {t.lower() for t in DEFAULT_TAGS}
+    return [t for t in st.session_state.available_tags if t.lower() not in default_lower]
+
+
 def _add_custom_tag():
     # Clean spacing/casing on custom tag, add it to available & selected tags, and clear input
     raw_val = st.session_state.get("custom_tag_input", "")
@@ -433,8 +439,26 @@ def _add_custom_tag():
         st.session_state.custom_tag_input = ""
 
 
+def _remove_custom_tag():
+    # Remove the selected custom tag immediately without confirmation; default tags stay locked
+    target_tag = st.session_state.get("delete_custom_tag_select", "")
+    default_lower = {t.lower() for t in DEFAULT_TAGS}
+    if not target_tag or target_tag.lower() in default_lower:
+        return
+    st.session_state.available_tags = [
+        t for t in st.session_state.available_tags if t.lower() != target_tag.lower()
+    ]
+    st.session_state.selected_tags = [
+        t for t in st.session_state.selected_tags if t.lower() != target_tag.lower()
+    ]
+    if "note_theme_pills" in st.session_state:
+        st.session_state.note_theme_pills = [
+            t for t in st.session_state.note_theme_pills if t.lower() != target_tag.lower()
+        ]
+
+
 def _restore_saved_entry(entry_data):
-    # Restore saved translation order, checkboxes, notes, and tags to the top grid, then scroll under Look Up a Verse
+    # Restore saved card order, checkboxes, and notes, and select only tags still active in available_tags
     restored_order = list(entry_data.get("card_order") or TRANSLATIONS.keys())
     st.session_state.active_order = restored_order
     st.session_state.sync_checkboxes_from_order = True
@@ -444,20 +468,17 @@ def _restore_saved_entry(entry_data):
         st.session_state.study_notes_area = st.session_state.pop("pending_restore_note")
     if "pending_restore_tags" in st.session_state:
         restored_tags = st.session_state.pop("pending_restore_tags")
-        existing_map = {t.lower(): t for t in st.session_state.available_tags}
-        normalized_tags = []
+        active_map = {t.lower(): t for t in st.session_state.available_tags}
+        active_restored_tags = []
         for raw_tag in restored_tags:
             cleaned = " ".join(str(raw_tag).strip().split()).title()
             if not cleaned:
                 continue
-            matched_tag = existing_map.get(cleaned.lower(), cleaned)
-            if matched_tag not in st.session_state.available_tags:
-                st.session_state.available_tags.append(matched_tag)
-                existing_map[matched_tag.lower()] = matched_tag
-            if matched_tag not in normalized_tags:
-                normalized_tags.append(matched_tag)
-        st.session_state.selected_tags = normalized_tags
-        st.session_state.note_theme_pills = list(normalized_tags)
+            matched_active = active_map.get(cleaned.lower())
+            if matched_active and matched_active not in active_restored_tags:
+                active_restored_tags.append(matched_active)
+        st.session_state.selected_tags = active_restored_tags
+        st.session_state.note_theme_pills = list(active_restored_tags)
     st.session_state.scroll_trigger_count = st.session_state.get("scroll_trigger_count", 0) + 1
 
 
@@ -549,7 +570,22 @@ st.text_input(
 )
 st.button("Add Tag", key="add_tag_btn", use_container_width=True, on_click=_add_custom_tag)
 
-# Line bar between Add Tag and the save button
+# Dropdown and one-click delete button for custom tags right below Add Tag
+custom_tags_list = _get_custom_tags()
+if custom_tags_list:
+    st.selectbox(
+        "Manage Custom Tags:",
+        custom_tags_list,
+        key="delete_custom_tag_select",
+    )
+    st.button(
+        "Remove Custom Tag",
+        key="remove_custom_tag_btn",
+        use_container_width=True,
+        on_click=_remove_custom_tag,
+    )
+
+# Line bar between tag controls and the save button
 st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
