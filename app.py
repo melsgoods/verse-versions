@@ -425,8 +425,17 @@ def _get_custom_tags():
     return [t for t in st.session_state.available_tags if t.lower() not in default_lower]
 
 
+def _sync_theme_pills_state():
+    # Keep note_theme_pills widget state aligned with available_tags and selected_tags
+    valid_selected = [
+        t for t in st.session_state.selected_tags if t in st.session_state.available_tags
+    ]
+    st.session_state.selected_tags = valid_selected
+    st.session_state["note_theme_pills"] = list(valid_selected)
+
+
 def _add_custom_tag():
-    # Clean spacing/casing on custom tag, add it to available & selected tags, and clear input
+    # Clean spacing/casing on custom tag, add it to available & selected tags, sync pills, and clear input
     raw_val = st.session_state.get("custom_tag_input", "")
     cleaned_tag = " ".join(raw_val.strip().split()).title()
     if cleaned_tag:
@@ -436,6 +445,7 @@ def _add_custom_tag():
             st.session_state.available_tags.append(final_tag)
         if final_tag not in st.session_state.selected_tags:
             st.session_state.selected_tags.append(final_tag)
+        _sync_theme_pills_state()
         st.session_state.custom_tag_input = ""
 
 
@@ -450,10 +460,7 @@ def _delete_specific_custom_tag(target_tag: str):
     st.session_state.selected_tags = [
         t for t in st.session_state.selected_tags if t.lower() != target_tag.lower()
     ]
-    if "note_theme_pills" in st.session_state:
-        st.session_state.note_theme_pills = [
-            t for t in st.session_state.note_theme_pills if t.lower() != target_tag.lower()
-        ]
+    _sync_theme_pills_state()
 
 
 def _restore_saved_entry(entry_data):
@@ -477,7 +484,7 @@ def _restore_saved_entry(entry_data):
             if matched_active and matched_active not in active_restored_tags:
                 active_restored_tags.append(matched_active)
         st.session_state.selected_tags = active_restored_tags
-        st.session_state.note_theme_pills = list(active_restored_tags)
+        st.session_state["note_theme_pills"] = list(active_restored_tags)
     st.session_state.scroll_trigger_count = st.session_state.get("scroll_trigger_count", 0) + 1
 
 
@@ -532,23 +539,10 @@ if scroll_seq > 0:
         height=0,
     )
 
-# Styling for custom tag pill + neutral circle X (no red) and clean autocomplete suppression
+# Styling for circle X buttons matching the existing app palette and autocomplete suppression
 st.markdown(
     """
     <style>
-    .custom-tag-pill-chip {
-        display: inline-flex;
-        align-items: center;
-        background-color: #EFE9DC;
-        color: #3B3228;
-        border: 1px solid #D6CBB7;
-        border-radius: 999px;
-        padding: 3px 10px;
-        font-size: 0.84rem;
-        font-weight: 500;
-        line-height: 1.25;
-        margin-right: 4px;
-    }
     .circle-x-wrap .stButton > button {
         width: 24px !important;
         height: 24px !important;
@@ -624,10 +618,11 @@ user_notes = st.text_area(
 # Line bar between note box and Tag Note Theme
 st.markdown("---")
 
-# Multi-select theme pills synced with selected_tags
-valid_defaults = [t for t in st.session_state.selected_tags if t in st.session_state.available_tags]
+# Multi-select theme pills including both default and added custom tags (selectable/unselectable)
 if "note_theme_pills" not in st.session_state:
-    st.session_state.note_theme_pills = list(valid_defaults)
+    st.session_state["note_theme_pills"] = [
+        t for t in st.session_state.selected_tags if t in st.session_state.available_tags
+    ]
 selected_themes = st.pills(
     "Tag Note Theme:",
     st.session_state.available_tags,
@@ -636,21 +631,16 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Custom tag pill paired with a neutral circle X on the right for each added custom tag
+# Compact circle X removal buttons for custom tags right below the pills (no duplicate pill row)
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
+    x_cols = st.columns([1] * len(custom_tags_list) + [max(1, 12 - len(custom_tags_list))], vertical_alignment="center")
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        ctag_cols = st.columns([2.2, 0.5, 9.3], vertical_alignment="center")
-        with ctag_cols[0]:
-            st.markdown(
-                f'<span class="custom-tag-pill-chip">{ctag_name}</span>',
-                unsafe_allow_html=True,
-            )
-        with ctag_cols[1]:
+        with x_cols[idx_ctag]:
             st.markdown('<div class="circle-x-wrap">', unsafe_allow_html=True)
             if st.button(
                 "×",
-                key=f"circle_x_custom_tag_{idx_ctag}_{ctag_name}",
+                key=f"circle_x_custom_tag_{ctag_name}",
                 help=f"Remove {ctag_name}",
             ):
                 _delete_specific_custom_tag(ctag_name)
