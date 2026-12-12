@@ -558,7 +558,7 @@ st.markdown(
         color: #1F362D !important;
         border-color: #B2A586 !important;
     }
-    .custom-x-strip {
+    .custom-x-inline-bar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -566,25 +566,15 @@ st.markdown(
         margin-top: 0.25rem;
         margin-bottom: 0.35rem;
     }
-    .custom-x-unit {
+    .custom-x-pair {
         display: inline-flex;
         align-items: center;
         gap: 0.2rem;
         white-space: nowrap;
         flex-shrink: 0;
-    }
-    .custom-x-label {
-        display: inline-flex;
-        align-items: center;
-        background-color: #EFE9DC;
-        color: #3B3228;
-        border: 1px solid #D6CBB7;
-        border-radius: 999px;
-        padding: 3px 10px;
         font-size: 0.84rem;
         font-weight: 500;
-        line-height: 1.25;
-        white-space: nowrap;
+        color: #3B3228;
     }
     </style>
     """,
@@ -653,13 +643,12 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Compact inline custom tag + circle X units with matching pill spacing (no orphan line break)
+# Inline circle X remove controls paired directly with custom tag names (no duplicate pill row)
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    st.markdown('<div class="custom-x-strip">', unsafe_allow_html=True)
+    st.markdown('<div class="custom-x-inline-bar">', unsafe_allow_html=True)
     for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        st.markdown('<div class="custom-x-unit">', unsafe_allow_html=True)
-        st.markdown(f'<span class="custom-x-label">{ctag_name}</span>', unsafe_allow_html=True)
+        st.markdown(f'<span class="custom-x-pair">{ctag_name}</span>', unsafe_allow_html=True)
         st.markdown('<div class="circle-x-wrap">', unsafe_allow_html=True)
         if st.button(
             "×",
@@ -668,7 +657,6 @@ if custom_tags_list:
         ):
             _delete_specific_custom_tag(ctag_name)
             st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
         st.markdown("</div>", unsafe_allow_html=True)
     st.markdown("</div>", unsafe_allow_html=True)
 
