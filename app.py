@@ -532,46 +532,29 @@ if scroll_seq > 0:
         height=0,
     )
 
-# Styling for square X buttons, separate Added Tags section spacing, and autocomplete suppression
+# Styling for full-width horizontal Added Tags row, square X buttons, clean spacing, and autocomplete
 st.markdown(
     """
     <style>
-    .square-x-btn .stButton > button {
-        width: 26px !important;
-        height: 26px !important;
-        min-width: 26px !important;
-        min-height: 26px !important;
-        max-width: 26px !important;
-        max-height: 26px !important;
-        padding: 0 !important;
-        border-radius: 6px !important;
-        background-color: #E5DEC9 !important;
-        color: #2C4A3E !important;
-        border: 1px solid #C6BA9F !important;
-        font-size: 0.85rem !important;
-        font-weight: 600 !important;
-        line-height: 1 !important;
-        box-shadow: none !important;
+    .added-tags-section {
+        margin-top: 0.3rem;
+        margin-bottom: 0.35rem;
+        width: 100%;
     }
-    .square-x-btn .stButton > button:hover {
-        background-color: #D4CBB0 !important;
-        color: #1F362D !important;
-        border-color: #B2A586 !important;
-    }
-    .added-tags-heading {
+    .added-tags-title {
         font-size: 0.88rem;
         font-weight: 600;
         color: #3B3228;
-        margin: 0.35rem 0 0.25rem 0;
+        margin: 0 0 0.25rem 0;
     }
-    .added-tags-list {
+    .added-tags-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.45rem;
-        margin: 0 0 0.3rem 0;
+        width: 100%;
     }
-    .added-tag-item {
+    .added-tag-chip {
         display: inline-flex;
         align-items: center;
         gap: 0.3rem;
@@ -582,7 +565,29 @@ st.markdown(
         color: #3B3228;
         font-size: 0.84rem;
         font-weight: 500;
+        line-height: 1.25;
         white-space: nowrap;
+    }
+    .added-tag-x-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+        background-color: #E5DEC9;
+        color: #2C4A3E;
+        border: 1px solid #C6BA9F;
+        font-size: 0.85rem;
+        font-weight: 600;
+        line-height: 1;
+        padding: 0;
+        cursor: pointer;
+    }
+    .added-tag-x-btn:hover {
+        background-color: #D4CBB0;
+        color: #1F362D;
+        border-color: #B2A586;
     }
     </style>
     """,
@@ -651,23 +656,39 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# Separate Added Tags section with compact spacing and small square X buttons (no "Delete" text)
+# Full-width horizontal Added Tags section with small square X buttons and query-param removal
+custom_tags_list = _get_custom_tags()
+remove_tag_param = ""
+try:
+    remove_tag_param = str(st.query_params.get("remove_custom_tag", "") or "")
+except Exception:
+    remove_tag_param = ""
+
+if remove_tag_param:
+    _delete_specific_custom_tag(remove_tag_param)
+    try:
+        st.query_params.pop("remove_custom_tag", None)
+    except Exception:
+        pass
+    st.rerun()
+
 custom_tags_list = _get_custom_tags()
 if custom_tags_list:
-    st.markdown('<div class="added-tags-heading">Added Tags:</div>', unsafe_allow_html=True)
-    st.markdown('<div class="added-tags-list">', unsafe_allow_html=True)
-    for idx_ctag, ctag_name in enumerate(custom_tags_list):
-        st.markdown(f'<span class="added-tag-item">{ctag_name}</span>', unsafe_allow_html=True)
-        st.markdown('<div class="square-x-btn">', unsafe_allow_html=True)
-        if st.button(
-            "×",
-            key=f"square_x_custom_tag_{st.session_state.pills_widget_nonce}_{idx_ctag}_{ctag_name}",
-            help=f"Remove {ctag_name}",
-        ):
-            _delete_specific_custom_tag(ctag_name)
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-    st.markdown("</div>", unsafe_allow_html=True)
+    chips_html_parts = []
+    for ctag_name in custom_tags_list:
+        safe_href = f"?remove_custom_tag={ctag_name}"
+        chips_html_parts.append(
+            f'<span class="added-tag-chip">{ctag_name}'
+            f'<a class="added-tag-x-btn" href="{safe_href}" target="_self" '
+            f'title="Remove {ctag_name}" style="text-decoration:none;">×</a></span>'
+        )
+    st.markdown(
+        f'<div class="added-tags-section">'
+        f'<div class="added-tags-title">Added Tags:</div>'
+        f'<div class="added-tags-row">{"".join(chips_html_parts)}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
 # Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
