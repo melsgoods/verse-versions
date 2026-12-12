@@ -577,17 +577,17 @@ st.markdown(
         overflow: hidden !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer {
-        margin-top: -0.65rem !important;
-        margin-bottom: 0.35rem !important;
+        margin-top: -1.45rem !important;
+        margin-bottom: 0.2rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
-        margin-top: 0.15rem !important;
-        margin-bottom: 0.35rem !important;
+        margin-top: 0 !important;
+        margin-bottom: 0.25rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
-        margin-top: 0.1rem !important;
+        margin-top: 0 !important;
         padding-top: 0 !important;
-        margin-bottom: 0.25rem !important;
+        margin-bottom: 0.2rem !important;
     }
     </style>
     """,
@@ -641,9 +641,6 @@ user_notes = st.text_area(
     key="study_notes_area",
 )
 
-# Line bar between note box and Tag Note Theme
-st.markdown("---")
-
 # Multi-select theme pills including both default and added custom tags (selectable/unselectable)
 valid_selected = [
     t for t in st.session_state.selected_tags if t in st.session_state.available_tags
@@ -683,8 +680,6 @@ if custom_tags_list:
         st.rerun()
 # --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
 
-# Line bar between tag controls and the save button
-st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
         tags_list = list(st.session_state.selected_tags)
