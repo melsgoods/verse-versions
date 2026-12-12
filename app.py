@@ -513,7 +513,7 @@ if not active_email:
     # Shown when no email is entered: visit notice, unlabelled email input (Enter works),
     # submit button, and non-underlined Privacy Policy link pointing to /privacy
     st.caption(
-        "The button above only saves your verse layouts, notes and tags for this visit. "
+        "The button above only saves your verse layouts, notes and tags below for this visit. "
         "Don't lose your work. Enter your email below to retrieve your progress everytime you visit. Plus get notified "
         "when new features launch."
     )
