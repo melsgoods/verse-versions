@@ -346,7 +346,7 @@ if verse_query and active_codes:
                 display: none !important;
             }
             .stElementContainer:has(.grid-bottom-space-trim) + .stElementContainer {
-                margin-top: -0.9rem !important;
+                margin-top: -1.15rem !important;
             }
             </style>
             <div class="grid-bottom-space-trim"></div>
