@@ -680,6 +680,8 @@ if custom_tags_list:
         st.rerun()
 # --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
 
+# Line bar between tag controls and the save button
+st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
         tags_list = list(st.session_state.selected_tags)
