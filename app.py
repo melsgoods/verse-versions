@@ -568,7 +568,7 @@ st.markdown(
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div {
         font-size: 0.78rem !important;
     }
-    /* Tighten gap between the cards section and Personal Study Notes divider/heading */
+    /* Tighten only the divider and heading right after the cards section without touching card/arrow blocks */
     .stElementContainer:has(.study-notes-top-marker) {
         margin: 0 !important;
         padding: 0 !important;
@@ -576,16 +576,13 @@ st.markdown(
         min-height: 0 !important;
         overflow: hidden !important;
     }
-    [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"]:has(.study-notes-top-marker) {
-        gap: 0.25rem !important;
-    }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer {
-        margin-top: -2.25rem !important;
-        margin-bottom: 0.1rem !important;
+        margin-top: -1.15rem !important;
+        margin-bottom: 0.15rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
         margin-top: 0 !important;
-        margin-bottom: 0.2rem !important;
+        margin-bottom: 0.25rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
         margin-top: 0 !important;
