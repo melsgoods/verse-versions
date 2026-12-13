@@ -242,15 +242,20 @@ for idx, code in enumerate(TRANSLATIONS.keys()):
 # ==========================================
 # 3. TWO-COLUMN NOTEPAD GRID (WITH CONTROLS)
 # ==========================================
+# Copy the active translation order from session state so arrows can reorder cards safely
 active_codes = list(st.session_state.active_order)
 
+# Only render the card grid when both a verse reference and active translations exist
 if verse_query and active_codes:
+    # Parse "Book Chapter:Verse" (for example, "John 3:16" or "1 John 4:8")
     match = re.match(r"^\s*([1-3]?\s*[A-Za-z]+)\s+(\d+):(\d+)\s*$", verse_query)
     if match:
         b_name, c_num, v_num = match.group(1).strip(), int(match.group(2)), int(match.group(3))
+
+        # Add a small vertical buffer before the first card row
         st.write("")
 
-        # Render cards in a 2-column grid on both web and mobile
+        # Loop through active translations two per row for a 2-column grid
         for i in range(0, len(active_codes), 2):
             grid_cols = st.columns(2)
             for j in range(2):
@@ -261,13 +266,13 @@ if verse_query and active_codes:
                     full_title = FULL_NAMES[code]
 
                     with grid_cols[j]:
+                        # Load the translation CSV and set default fallback text/reference
                         df = load_bible_data(csv_file)
                         verse_text = "Verse not found in this translation."
                         formatted_book = b_name.title()
                         verse_ref_inline = f"{formatted_book} {c_num}:{v_num}"
 
-                        # Use lookup_verse_row so Psalm/Psalms names match cleanly
-                        # and DRC shifts KJV/ASV Psalm chapters (10–146) automatically
+                        # Look up the verse row and adjust Psalm numbering for DRC when needed
                         matched_row, queried_chap = lookup_verse_row(
                             df, b_name, c_num, v_num, code
                         )
@@ -275,13 +280,14 @@ if verse_query and active_codes:
                             t_col = "Text" if "Text" in matched_row.index else "text"
                             verse_text = matched_row[t_col]
 
-                        # Show the DRC Psalm chapter inline if shifted from KJV/ASV
-                        if queried_chap != c_num:
-                            verse_ref_inline = (
-                                f"{formatted_book} {queried_chap}:{v_num} "
-                                f"(KJV/ASV {formatted_book} {c_num}:{v_num})"
-                            )
+                            # Note shifted DRC Psalm chapter inline when different from input chapter
+                            if queried_chap != c_num:
+                                verse_ref_inline = (
+                                    f"{formatted_book} {queried_chap}:{v_num} "
+                                    f"(KJV/ASV {formatted_book} {c_num}:{v_num})"
+                                )
 
+                        # Render the styled translation card
                         st.markdown(
                             f"""
                             <div class="notepad-card">
@@ -297,28 +303,66 @@ if verse_query and active_codes:
                             unsafe_allow_html=True,
                         )
 
-                        # Directional Controls (Left, Right, Up, Down)
+                        # Render directional reorder buttons (Left, Right, Up, Down) under each card
                         c_l, c_r, c_u, c_d = st.columns(4)
                         with c_l:
-                            if idx > 0 and idx % 2 == 1 and st.button("◀", key=f"left_{code}_{idx}", use_container_width=True, help="Move Left"):
+                            # Swap with left neighbor in the same row
+                            if idx > 0 and idx % 2 == 1 and st.button(
+                                "◀", key=f"left_{code}_{idx}", use_container_width=True, help="Move Left"
+                            ):
                                 active_codes[idx], active_codes[idx - 1] = active_codes[idx - 1], active_codes[idx]
                                 st.session_state.active_order = active_codes
                                 st.rerun()
                         with c_r:
-                            if idx < len(active_codes) - 1 and idx % 2 == 0 and st.button("▶", key=f"right_{code}_{idx}", use_container_width=True, help="Move Right"):
+                            # Swap with right neighbor in the same row
+                            if idx < len(active_codes) - 1 and idx % 2 == 0 and st.button(
+                                "▶", key=f"right_{code}_{idx}", use_container_width=True, help="Move Right"
+                            ):
                                 active_codes[idx], active_codes[idx + 1] = active_codes[idx + 1], active_codes[idx]
                                 st.session_state.active_order = active_codes
                                 st.rerun()
                         with c_u:
-                            if idx >= 2 and st.button("▲", key=f"up_{code}_{idx}", use_container_width=True, help="Move Up"):
+                            # Move card up one row (two slots earlier)
+                            if idx >= 2 and st.button(
+                                "▲", key=f"up_{code}_{idx}", use_container_width=True, help="Move Up"
+                            ):
                                 active_codes[idx], active_codes[idx - 2] = active_codes[idx - 2], active_codes[idx]
                                 st.session_state.active_order = active_codes
                                 st.rerun()
                         with c_d:
-                            if idx < len(active_codes) - 2 and st.button("▼", key=f"down_{code}_{idx}", use_container_width=True, help="Move Down"):
+                            # Move card down one row (two slots later)
+                            if idx < len(active_codes) - 2 and st.button(
+                                "▼", key=f"down_{code}_{idx}", use_container_width=True, help="Move Down"
+                            ):
                                 active_codes[idx], active_codes[idx + 2] = active_codes[idx + 2], active_codes[idx]
                                 st.session_state.active_order = active_codes
                                 st.rerun()
+
+        # Trim extra space below the bottom card buttons without altering arrow button rows
+        st.markdown(
+            """
+            <style>
+            .stElementContainer:has(.grid-bottom-space-trim) {
+                display: none !important;
+            }
+            .stElementContainer:has(.grid-bottom-space-trim) + .stElementContainer {
+                margin-top: -0.9rem !important;
+            }
+            </style>
+            <div class="grid-bottom-space-trim"></div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        # Prompt user when the verse reference does not match "Book Chapter:Verse"
+        st.info("Enter a verse reference in `Book Chapter:Verse` format (for example, `John 3:16`).")
+else:
+    # Prompt user when no verse reference or no active translations are selected
+    st.info("Select at least one translation above and enter a verse reference to display cards.")
+
+# ==========================================
+# END SECTION 3
+# ==========================================
 
 
 # ==========================================
