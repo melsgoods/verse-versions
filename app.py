@@ -568,26 +568,18 @@ st.markdown(
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div {
         font-size: 0.78rem !important;
     }
-    /* Trim roughly one line of space under the bottom card buttons before the divider bar */
+    /* Hide the marker wrapper cleanly from flex flow and keep divider/heading spacing compact */
     .stElementContainer:has(.study-notes-top-marker) {
-        margin: 0 !important;
-        padding: 0 !important;
-        height: 0 !important;
-        min-height: 0 !important;
-        overflow: hidden !important;
-    }
-    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer {
-        margin-top: -0.65rem !important;
-        margin-bottom: 0.2rem !important;
+        display: none !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
-        margin-top: 0 !important;
-        margin-bottom: 0.3rem !important;
+        margin-top: 0.1rem !important;
+        margin-bottom: 0.25rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
         margin-top: 0 !important;
         padding-top: 0 !important;
-        margin-bottom: 0.25rem !important;
+        margin-bottom: 0.2rem !important;
     }
     </style>
     """,
@@ -627,7 +619,7 @@ st.components.v1.html(
     height=0,
 )
 
-# Divider and heading for Personal Study Notes (trimmed ~1 line below bottom card buttons)
+# Divider and heading for Personal Study Notes
 st.markdown('<div class="study-notes-top-marker"></div>', unsafe_allow_html=True)
 st.markdown("---")
 st.subheader("📝 Personal Study Notes")
