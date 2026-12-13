@@ -576,13 +576,16 @@ st.markdown(
         min-height: 0 !important;
         overflow: hidden !important;
     }
+    [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"]:has(.study-notes-top-marker) {
+        gap: 0.25rem !important;
+    }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer {
-        margin-top: -1.45rem !important;
-        margin-bottom: 0.2rem !important;
+        margin-top: -2.25rem !important;
+        margin-bottom: 0.1rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
         margin-top: 0 !important;
-        margin-bottom: 0.25rem !important;
+        margin-bottom: 0.2rem !important;
     }
     .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
         margin-top: 0 !important;
