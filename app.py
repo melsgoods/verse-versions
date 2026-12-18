@@ -413,6 +413,65 @@ def _is_valid_email(email: str) -> bool:
     parts = email.split("@")
     return len(parts) == 2 and bool(parts[0]) and "." in parts[1]
 
+# --- ADDED BLOCK: Supabase email load/sync helpers (with study notes) ---
+def _get_supabase_client():
+    try:
+        sb_url = st.secrets.get("SUPABASE_URL", "")
+        sb_key = st.secrets.get("SUPABASE_KEY", "")
+        if not sb_url or not sb_key:
+            return None
+        from supabase import create_client
+        return create_client(sb_url, sb_key)
+    except Exception:
+        return None
+
+def _load_entries_for_email(email: str):
+    clean_email = _normalize_email(email)
+    if not clean_email:
+        return []
+    sb = _get_supabase_client()
+    if sb is not None:
+        try:
+            res = (
+                sb.table("user_progress")
+                .select("saved_entries, study_notes")
+                .eq("email", clean_email)
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(res, "data", None) or []
+            if rows:
+                if "study_notes" in rows[0] and rows[0]["study_notes"] is not None:
+                    st.session_state.study_notes_area = str(rows[0]["study_notes"])
+                if isinstance(rows[0].get("saved_entries"), list):
+                    entries = [dict(item) for item in rows[0]["saved_entries"]]
+                    st.session_state.saved_entries_by_email[clean_email] = entries
+                    return [dict(item) for item in entries]
+        except Exception:
+            pass
+    return [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
+
+def _sync_active_email_entries():
+    active_email = _normalize_email(st.session_state.user_email)
+    if not active_email:
+        return
+    snapshot = [dict(item) for item in st.session_state.saved_translation_entries]
+    notes_snapshot = st.session_state.get("study_notes_area", "")
+    st.session_state.saved_entries_by_email[active_email] = snapshot
+    sb = _get_supabase_client()
+    if sb is not None:
+        try:
+            sb.table("user_progress").upsert(
+                {
+                    "email": active_email,
+                    "saved_entries": snapshot,
+                    "study_notes": notes_snapshot,
+                },
+                on_conflict="email",
+            ).execute()
+        except Exception:
+            pass
+# --- END ADDED BLOCK: Supabase email load/sync helpers ---
 
 def _load_entries_for_email(email: str):
     # Return copies of entries stored under this email (replace with database lookup when connected)
