@@ -427,6 +427,27 @@ def _get_supabase_client():
         return None
 
 
+def _restore_tags_from_list(raw_tags):
+    if not isinstance(raw_tags, list):
+        return
+    default_lower = {t.lower() for t in DEFAULT_TAGS}
+    existing_lower = {t.lower() for t in st.session_state.available_tags}
+    selected_clean = []
+    for raw in raw_tags:
+        cleaned = " ".join(str(raw).strip().split()).title()
+        if not cleaned:
+            continue
+        low = cleaned.lower()
+        if low not in default_lower and low not in existing_lower:
+            st.session_state.available_tags.append(cleaned)
+            existing_lower.add(low)
+        matched = next((t for t in st.session_state.available_tags if t.lower() == low), None)
+        if matched and matched not in selected_clean:
+            selected_clean.append(matched)
+    st.session_state.selected_tags = selected_clean
+    st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
+
+
 def _load_entries_for_email(email: str):
     clean_email = _normalize_email(email)
     if not clean_email:
@@ -443,15 +464,25 @@ def _load_entries_for_email(email: str):
             )
             rows = getattr(res, "data", None) or []
             if rows:
-                if "study_notes" in rows[0] and rows[0]["study_notes"] is not None:
-                    st.session_state.study_notes_area = str(rows[0]["study_notes"])
-                if isinstance(rows[0].get("saved_entries"), list):
-                    entries = [dict(item) for item in rows[0]["saved_entries"]]
+                row = rows[0]
+                if "study_notes" in row and row["study_notes"] is not None:
+                    st.session_state.study_notes_area = str(row["study_notes"])
+                entries = []
+                if isinstance(row.get("saved_entries"), list):
+                    entries = [dict(item) for item in row["saved_entries"]]
                     st.session_state.saved_entries_by_email[clean_email] = entries
-                    return [dict(item) for item in entries]
+                latest_tags = []
+                if entries and isinstance(entries[0].get("tags"), list):
+                    latest_tags = list(entries[0]["tags"])
+                if latest_tags:
+                    _restore_tags_from_list(latest_tags)
+                return [dict(item) for item in entries]
         except Exception:
             pass
-    return [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
+    fallback = [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
+    if fallback and isinstance(fallback[0].get("tags"), list):
+        _restore_tags_from_list(fallback[0]["tags"])
+    return fallback
 
 
 def _sync_active_email_entries():
@@ -479,6 +510,30 @@ def _sync_active_email_entries():
 def _save_entry_for_active_email(entry_payload: dict):
     st.session_state.saved_translation_entries.insert(0, entry_payload)
     _sync_active_email_entries()
+
+
+def _save_current_draft_if_unique(verse_text: str, notes_text: str, tags_list: list, order_list: list):
+    clean_notes = (notes_text or "").strip()
+    if not clean_notes:
+        return
+    clean_verse = (verse_text or "").strip()
+    clean_tags = list(tags_list or [])
+    clean_order = list(order_list or TRANSLATIONS.keys())
+    existing = st.session_state.saved_translation_entries
+    for item in existing:
+        if (
+            (item.get("verse") or "").strip() == clean_verse
+            and (item.get("notes") or "").strip() == clean_notes
+            and list(item.get("tags") or []) == clean_tags
+        ):
+            return
+    entry = {
+        "verse": clean_verse,
+        "notes": clean_notes,
+        "tags": clean_tags,
+        "card_order": clean_order,
+    }
+    st.session_state.saved_translation_entries.insert(0, entry)
 
 
 def _apply_email_from_input(raw_value: str):
@@ -801,9 +856,13 @@ if not active_email:
     if st.session_state.email_feedback_msg:
         st.caption(st.session_state.email_feedback_msg)
     if st.button("Save & Stay Updated", key="inline_save_email_btn", use_container_width=True):
+        _draft_notes = st.session_state.get("study_notes_area", "")
+        _draft_tags = list(st.session_state.selected_tags)
+        _draft_order = list(active_codes)
         _raw_email = (st.session_state.get("inline_save_email_input", "") or "").strip().lower()
         _apply_email_from_input(_raw_email)
         if _normalize_email(st.session_state.user_email):
+            _save_current_draft_if_unique(verse_query, _draft_notes, _draft_tags, _draft_order)
             try:
                 _sb_url = st.secrets.get("SUPABASE_URL", "")
                 _sb_key = st.secrets.get("SUPABASE_KEY", "")
