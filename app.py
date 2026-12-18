@@ -448,10 +448,38 @@ def _restore_tags_from_list(raw_tags):
     st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
 
 
+def _normalize_entry_item(item: dict) -> dict:
+    entry = dict(item or {})
+    entry["verse"] = (entry.get("verse") or "").strip()
+    entry["notes"] = (entry.get("notes") or "").strip()
+    entry["tags"] = list(entry.get("tags") or [])
+    entry["card_order"] = list(entry.get("card_order") or TRANSLATIONS.keys())
+    if not entry.get("saved_id"):
+        entry["saved_id"] = (
+            f"{entry['verse']}|{entry['notes']}|{','.join(entry['tags'])}|{','.join(entry['card_order'])}"
+        )
+    return entry
+
+
+def _merge_entry_lists(primary_list, secondary_list):
+    merged = []
+    seen_ids = set()
+    for raw_list in (primary_list or [], secondary_list or []):
+        for raw_item in raw_list:
+            norm = _normalize_entry_item(raw_item)
+            key = norm["saved_id"]
+            if key in seen_ids:
+                continue
+            seen_ids.add(key)
+            merged.append(norm)
+    return merged
+
+
 def _load_entries_for_email(email: str):
     clean_email = _normalize_email(email)
     if not clean_email:
         return []
+    local_cache = [_normalize_entry_item(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
     sb = _get_supabase_client()
     if sb is not None:
         try:
@@ -466,32 +494,37 @@ def _load_entries_for_email(email: str):
             if rows:
                 row = rows[0]
                 if "study_notes" in row and row["study_notes"] is not None:
-                    st.session_state.study_notes_area = str(row["study_notes"])
-                entries = []
+                    remote_notes = str(row["study_notes"])
+                    if remote_notes.strip() or not st.session_state.get("study_notes_area", "").strip():
+                        st.session_state.study_notes_area = remote_notes
+                remote_entries = []
                 if isinstance(row.get("saved_entries"), list):
-                    entries = [dict(item) for item in row["saved_entries"]]
-                    st.session_state.saved_entries_by_email[clean_email] = entries
+                    remote_entries = [_normalize_entry_item(item) for item in row["saved_entries"]]
+                combined = _merge_entry_lists(remote_entries, local_cache)
+                st.session_state.saved_entries_by_email[clean_email] = combined
                 latest_tags = []
-                if entries and isinstance(entries[0].get("tags"), list):
-                    latest_tags = list(entries[0]["tags"])
+                if combined and isinstance(combined[0].get("tags"), list):
+                    latest_tags = list(combined[0]["tags"])
                 if latest_tags:
                     _restore_tags_from_list(latest_tags)
-                return [dict(item) for item in entries]
-        except Exception:
-            pass
-    fallback = [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
-    if fallback and isinstance(fallback[0].get("tags"), list):
-        _restore_tags_from_list(fallback[0]["tags"])
-    return fallback
+                return [dict(item) for item in combined]
+        except Exception as exc:
+            st.session_state.email_feedback_msg = f"Could not load saved entries from database: {exc}"
+    if local_cache and isinstance(local_cache[0].get("tags"), list):
+        _restore_tags_from_list(local_cache[0]["tags"])
+    return local_cache
 
 
 def _sync_active_email_entries():
     active_email = _normalize_email(st.session_state.user_email)
     if not active_email:
         return
-    snapshot = [dict(item) for item in st.session_state.saved_translation_entries]
+    snapshot = [_normalize_entry_item(item) for item in st.session_state.saved_translation_entries]
+    st.session_state.saved_translation_entries = snapshot
     notes_snapshot = st.session_state.get("study_notes_area", "")
-    st.session_state.saved_entries_by_email[active_email] = snapshot
+    if not notes_snapshot.strip() and snapshot:
+        notes_snapshot = snapshot[0].get("notes", "")
+    st.session_state.saved_entries_by_email[active_email] = [dict(item) for item in snapshot]
     sb = _get_supabase_client()
     if sb is not None:
         try:
@@ -503,37 +536,51 @@ def _sync_active_email_entries():
                 },
                 on_conflict="email",
             ).execute()
-        except Exception:
-            pass
+        except Exception as exc:
+            st.session_state.email_feedback_msg = f"Saved locally, but database sync had an issue: {exc}"
+
+
+def _build_entry_payload(verse_text: str, notes_text: str, tags_list: list, order_list: list) -> dict:
+    clean_verse = (verse_text or "").strip()
+    clean_notes = (notes_text or "").strip()
+    clean_tags = list(tags_list or [])
+    clean_order = list(order_list or TRANSLATIONS.keys())
+    stamp = str(st.session_state.get("scroll_trigger_count", 0))
+    return _normalize_entry_item(
+        {
+            "saved_id": f"{clean_verse}|{clean_notes}|{','.join(clean_tags)}|{','.join(clean_order)}|n{len(st.session_state.saved_translation_entries) + 1}|t{stamp}",
+            "verse": clean_verse,
+            "notes": clean_notes,
+            "tags": clean_tags,
+            "card_order": clean_order,
+        }
+    )
 
 
 def _save_entry_for_active_email(entry_payload: dict):
-    st.session_state.saved_translation_entries.insert(0, entry_payload)
+    norm = _normalize_entry_item(entry_payload)
+    # Remove any identical prior entry so edits/resaves move to the top without duplicating
+    remaining = [
+        _normalize_entry_item(item)
+        for item in st.session_state.saved_translation_entries
+        if not (
+            (item.get("verse") or "").strip() == norm["verse"]
+            and (item.get("notes") or "").strip() == norm["notes"]
+            and list(item.get("tags") or []) == norm["tags"]
+            and list(item.get("card_order") or []) == norm["card_order"]
+        )
+    ]
+    st.session_state.saved_translation_entries = [norm] + remaining
     _sync_active_email_entries()
 
 
 def _save_current_draft_if_unique(verse_text: str, notes_text: str, tags_list: list, order_list: list):
     clean_notes = (notes_text or "").strip()
     if not clean_notes:
-        return
-    clean_verse = (verse_text or "").strip()
-    clean_tags = list(tags_list or [])
-    clean_order = list(order_list or TRANSLATIONS.keys())
-    existing = st.session_state.saved_translation_entries
-    for item in existing:
-        if (
-            (item.get("verse") or "").strip() == clean_verse
-            and (item.get("notes") or "").strip() == clean_notes
-            and list(item.get("tags") or []) == clean_tags
-        ):
-            return
-    entry = {
-        "verse": clean_verse,
-        "notes": clean_notes,
-        "tags": clean_tags,
-        "card_order": clean_order,
-    }
-    st.session_state.saved_translation_entries.insert(0, entry)
+        return False
+    entry = _build_entry_payload(verse_text, clean_notes, tags_list, order_list)
+    _save_entry_for_active_email(entry)
+    return True
 
 
 def _apply_email_from_input(raw_value: str):
@@ -547,9 +594,10 @@ def _apply_email_from_input(raw_value: str):
     st.session_state.user_email = cleaned
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
+    current_entries = [_normalize_entry_item(item) for item in st.session_state.saved_translation_entries]
     restored = _load_entries_for_email(cleaned)
-    if restored:
-        st.session_state.saved_translation_entries = restored
+    combined = _merge_entry_lists(current_entries, restored)
+    st.session_state.saved_translation_entries = combined
 
 
 def _on_inline_email_enter():
@@ -825,14 +873,12 @@ if custom_tags_list:
 st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
-        tags_list = list(st.session_state.selected_tags)
-        layout_snapshot = list(active_codes)
-        entry = {
-            "verse": verse_query.strip(),
-            "notes": user_notes.strip(),
-            "tags": tags_list,
-            "card_order": layout_snapshot,
-        }
+        entry = _build_entry_payload(
+            verse_query,
+            user_notes,
+            list(st.session_state.selected_tags),
+            list(active_codes),
+        )
         _save_entry_for_active_email(entry)
         st.caption("Saved for this visit.")
     else:
@@ -862,7 +908,7 @@ if not active_email:
         _raw_email = (st.session_state.get("inline_save_email_input", "") or "").strip().lower()
         _apply_email_from_input(_raw_email)
         if _normalize_email(st.session_state.user_email):
-            _save_current_draft_if_unique(verse_query, _draft_notes, _draft_tags, _draft_order)
+            saved_draft = _save_current_draft_if_unique(verse_query, _draft_notes, _draft_tags, _draft_order)
             try:
                 _sb_url = st.secrets.get("SUPABASE_URL", "")
                 _sb_key = st.secrets.get("SUPABASE_KEY", "")
@@ -875,9 +921,14 @@ if not active_email:
                         on_conflict="email",
                     ).execute()
                     _sync_active_email_entries()
-                    st.session_state.email_feedback_msg = (
-                        f"Saved {st.session_state.user_email} for updates and progress."
-                    )
+                    if saved_draft:
+                        st.session_state.email_feedback_msg = (
+                            f"Saved layout, notes, and {st.session_state.user_email} for updates."
+                        )
+                    else:
+                        st.session_state.email_feedback_msg = (
+                            f"Saved {st.session_state.user_email} for updates and progress."
+                        )
                 else:
                     st.session_state.email_feedback_msg = (
                         "Saved for this visit (database secrets not found)."
@@ -943,8 +994,9 @@ if st.session_state.saved_translation_entries:
             st.markdown("---")
         order_list = list(item["card_order"]) if item["card_order"] else list(TRANSLATIONS.keys())
         order_display = " → ".join(order_list)
-        confirm_del_key = f"confirm_delete_entry_{idx_entry}"
-        open_layout_key = f"saved_layout_open_{idx_entry}"
+        entry_uid = item.get("saved_id") or f"{idx_entry}_{item['verse']}"
+        confirm_del_key = f"confirm_delete_entry_{entry_uid}"
+        open_layout_key = f"saved_layout_open_{entry_uid}"
         if open_layout_key not in st.session_state:
             st.session_state[open_layout_key] = False
 
@@ -960,7 +1012,7 @@ if st.session_state.saved_translation_entries:
             if st.session_state[open_layout_key]
             else "↩ Load This Card Layout"
         )
-        if st.button(toggle_label, key=f"toggle_saved_layout_{idx_entry}", use_container_width=True):
+        if st.button(toggle_label, key=f"toggle_saved_layout_{entry_uid}", use_container_width=True):
             st.session_state[open_layout_key] = not st.session_state[open_layout_key]
             st.rerun()
 
@@ -1015,7 +1067,7 @@ if st.session_state.saved_translation_entries:
                         with s_l:
                             if card_idx > 0 and card_idx % 2 == 1 and st.button(
                                 "◀",
-                                key=f"saved_left_{idx_entry}_{code_key}_{card_idx}",
+                                key=f"saved_left_{entry_uid}_{code_key}_{card_idx}",
                                 use_container_width=True,
                                 help="Move Left",
                             ):
@@ -1030,7 +1082,7 @@ if st.session_state.saved_translation_entries:
                         with s_r:
                             if card_idx < len(order_list) - 1 and card_idx % 2 == 0 and st.button(
                                 "▶",
-                                key=f"saved_right_{idx_entry}_{code_key}_{card_idx}",
+                                key=f"saved_right_{entry_uid}_{code_key}_{card_idx}",
                                 use_container_width=True,
                                 help="Move Right",
                             ):
@@ -1045,7 +1097,7 @@ if st.session_state.saved_translation_entries:
                         with s_u:
                             if card_idx >= 2 and st.button(
                                 "▲",
-                                key=f"saved_up_{idx_entry}_{code_key}_{card_idx}",
+                                key=f"saved_up_{entry_uid}_{code_key}_{card_idx}",
                                 use_container_width=True,
                                 help="Move Up",
                             ):
@@ -1060,7 +1112,7 @@ if st.session_state.saved_translation_entries:
                         with s_d:
                             if card_idx < len(order_list) - 2 and st.button(
                                 "▼",
-                                key=f"saved_down_{idx_entry}_{code_key}_{card_idx}",
+                                key=f"saved_down_{entry_uid}_{code_key}_{card_idx}",
                                 use_container_width=True,
                                 help="Move Down",
                             ):
@@ -1077,7 +1129,7 @@ if st.session_state.saved_translation_entries:
             with apply_col:
                 st.button(
                     "Apply This Card Order to Top Grid",
-                    key=f"apply_layout_{idx_entry}",
+                    key=f"apply_layout_{entry_uid}",
                     on_click=_restore_saved_entry,
                     args=(item,),
                     use_container_width=True,
@@ -1086,7 +1138,7 @@ if st.session_state.saved_translation_entries:
                 if not st.session_state.get(confirm_del_key, False):
                     if st.button(
                         "🗑️ Delete",
-                        key=f"btn_delete_saved_{idx_entry}",
+                        key=f"btn_delete_saved_{entry_uid}",
                         use_container_width=True,
                     ):
                         st.session_state[confirm_del_key] = True
@@ -1097,7 +1149,7 @@ if st.session_state.saved_translation_entries:
                     with del_yes:
                         if st.button(
                             "Confirm",
-                            key=f"btn_confirm_delete_saved_{idx_entry}",
+                            key=f"btn_confirm_delete_saved_{entry_uid}",
                             type="primary",
                             use_container_width=True,
                         ):
@@ -1109,7 +1161,7 @@ if st.session_state.saved_translation_entries:
                     with del_no:
                         if st.button(
                             "Cancel",
-                            key=f"btn_cancel_delete_saved_{idx_entry}",
+                            key=f"btn_cancel_delete_saved_{entry_uid}",
                             use_container_width=True,
                         ):
                             st.session_state[confirm_del_key] = False
