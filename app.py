@@ -368,7 +368,10 @@ else:
 # ==========================================
 # 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
 # ==========================================
-# Default theme tag options shown for tagging study notes (default tags are locked)
+
+# ------------------------------------------
+# 4A: STATE, TAGS & SUPABASE EMAIL HELPERS
+# ------------------------------------------
 DEFAULT_TAGS = [
     "Faith", "Grace", "Mercy", "Salvation", "Love", "Prayer", "Righteousness",
     "Truth", "Glory", "Wisdom", "Guidance", "Patience", "Humility",
@@ -404,16 +407,14 @@ if "email_feedback_msg" not in st.session_state:
 
 
 def _normalize_email(raw_email: str) -> str:
-    # Trim extra whitespace and lowercase email so lookups match consistently
     return (raw_email or "").strip().lower()
 
 
 def _is_valid_email(email: str) -> bool:
-    # Basic email format check (non-empty local part, single '@', and domain with a dot)
     parts = email.split("@")
     return len(parts) == 2 and bool(parts[0]) and "." in parts[1]
 
-# --- ADDED BLOCK: Supabase email load/sync helpers (with study notes) ---
+
 def _get_supabase_client():
     try:
         sb_url = st.secrets.get("SUPABASE_URL", "")
@@ -424,6 +425,7 @@ def _get_supabase_client():
         return create_client(sb_url, sb_key)
     except Exception:
         return None
+
 
 def _load_entries_for_email(email: str):
     clean_email = _normalize_email(email)
@@ -451,6 +453,7 @@ def _load_entries_for_email(email: str):
             pass
     return [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
 
+
 def _sync_active_email_entries():
     active_email = _normalize_email(st.session_state.user_email)
     if not active_email:
@@ -471,33 +474,14 @@ def _sync_active_email_entries():
             ).execute()
         except Exception:
             pass
-# --- END ADDED BLOCK: Supabase email load/sync helpers ---
-
-def _load_entries_for_email(email: str):
-    # Return copies of entries stored under this email (replace with database lookup when connected)
-    clean_email = _normalize_email(email)
-    if not clean_email:
-        return []
-    return [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
-
-
-def _sync_active_email_entries():
-    # Keep the signed-in email's saved list synced with any edits, reorders, or deletes
-    active_email = _normalize_email(st.session_state.user_email)
-    if active_email:
-        st.session_state.saved_entries_by_email[active_email] = [
-            dict(item) for item in st.session_state.saved_translation_entries
-        ]
 
 
 def _save_entry_for_active_email(entry_payload: dict):
-    # Add new saved entry at the top of the current list and sync to active email if present
     st.session_state.saved_translation_entries.insert(0, entry_payload)
     _sync_active_email_entries()
 
 
 def _apply_email_from_input(raw_value: str):
-    # Validate email input, set active email, and restore any entries saved under it
     cleaned = _normalize_email(raw_value)
     if not cleaned:
         st.session_state.email_feedback_msg = "Enter an email address to save progress."
@@ -514,27 +498,22 @@ def _apply_email_from_input(raw_value: str):
 
 
 def _on_inline_email_enter():
-    # Trigger email validation/save when the user presses Enter in the email field
     _apply_email_from_input(st.session_state.get("inline_save_email_input", ""))
 
 
 def _switch_or_clear_email_session():
-    # Clear active email and visible items for shared-device privacy while keeping email-keyed copies
     st.session_state.user_email = ""
     st.session_state.saved_translation_entries = []
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
 
 
-# --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (HELPERS) ---
 def _get_custom_tags():
-    # Return user-added tags while keeping DEFAULT_TAGS locked
     default_lower = {t.lower() for t in DEFAULT_TAGS}
     return [t for t in st.session_state.available_tags if t.lower() not in default_lower]
 
 
 def _add_custom_tag():
-    # Clean spacing/casing on custom tag, add it to available & selected tags, bump pill key nonce, and clear input
     raw_val = st.session_state.get("custom_tag_input", "")
     cleaned_tag = " ".join(str(raw_val).strip().split()).title()
     if cleaned_tag:
@@ -549,7 +528,6 @@ def _add_custom_tag():
 
 
 def _delete_specific_custom_tag(target_tag: str):
-    # Remove a single custom tag immediately when picked; default tags stay locked
     default_lower = {t.lower() for t in DEFAULT_TAGS}
     if not target_tag or target_tag.lower() in default_lower:
         return
@@ -561,11 +539,9 @@ def _delete_specific_custom_tag(target_tag: str):
     ]
     st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
     st.session_state.remove_tag_nonce = st.session_state.get("remove_tag_nonce", 0) + 1
-# --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (HELPERS) ---
 
 
 def _restore_saved_entry(entry_data):
-    # Restore saved card order, checkboxes, and notes, and select only tags still active in available_tags
     restored_order = list(entry_data.get("card_order") or TRANSLATIONS.keys())
     st.session_state.active_order = restored_order
     st.session_state.sync_checkboxes_from_order = True
@@ -639,8 +615,51 @@ if scroll_seq > 0:
         """,
         height=0,
     )
+# ------------------------------------------
+# END 4A: STATE, TAGS & SUPABASE EMAIL HELPERS
+# ------------------------------------------
 
-# --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (STYLES) ---
+# ------------------------------------------
+# 4B: PERSONAL STUDY NOTES UI
+# ------------------------------------------
+st.markdown(
+    """
+    <style>
+    .stElementContainer:has(.study-notes-top-marker) {
+        display: none !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
+        margin-top: 0.1rem !important;
+        margin-bottom: 0.25rem !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        margin-bottom: 0.2rem !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown('<div class="study-notes-top-marker"></div>', unsafe_allow_html=True)
+st.markdown("---")
+st.subheader("📝 Personal Study Notes")
+st.write(f"Jot down your thoughts and takeaways for **{verse_query}**:")
+
+user_notes = st.text_area(
+    "Study Notes:",
+    placeholder="Type your personal insights or observations here...",
+    label_visibility="collapsed",
+    key="study_notes_area",
+)
+# ------------------------------------------
+# END 4B: PERSONAL STUDY NOTES UI
+# ------------------------------------------
+
+# ------------------------------------------
+# 4C: TAGS UI (PILLS, ADD & REMOVE)
+# ------------------------------------------
 st.markdown(
     """
     <style>
@@ -671,26 +690,11 @@ st.markdown(
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div {
         font-size: 0.78rem !important;
     }
-    /* Hide the marker wrapper cleanly from flex flow and keep divider/heading spacing compact */
-    .stElementContainer:has(.study-notes-top-marker) {
-        display: none !important;
-    }
-    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
-        margin-top: 0.1rem !important;
-        margin-bottom: 0.25rem !important;
-    }
-    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
-        margin-top: 0 !important;
-        padding-top: 0 !important;
-        margin-bottom: 0.2rem !important;
-    }
     </style>
     """,
     unsafe_allow_html=True,
 )
-# --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (STYLES) ---
 
-# Prevent browser autocomplete suggestions (such as old sample text) on the custom tag input
 st.components.v1.html(
     """
     <script>
@@ -722,21 +726,6 @@ st.components.v1.html(
     height=0,
 )
 
-# Divider and heading for Personal Study Notes
-st.markdown('<div class="study-notes-top-marker"></div>', unsafe_allow_html=True)
-st.markdown("---")
-st.subheader("📝 Personal Study Notes")
-st.write(f"Jot down your thoughts and takeaways for **{verse_query}**:")
-
-# Note text area bound to session state so it can be edited and restored cleanly
-user_notes = st.text_area(
-    "Study Notes:",
-    placeholder="Type your personal insights or observations here...",
-    label_visibility="collapsed",
-    key="study_notes_area",
-)
-
-# Multi-select theme pills including both default and added custom tags (selectable/unselectable)
 valid_selected = [
     t for t in st.session_state.selected_tags if t in st.session_state.available_tags
 ]
@@ -750,8 +739,6 @@ selected_themes = st.pills(
 )
 st.session_state.selected_tags = list(selected_themes) if selected_themes else []
 
-# --- SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
-# Custom tag text input (Enter submits) and Add Tag button
 st.text_input(
     "Add a tag name:",
     placeholder="Type a tag name and press Enter or click Add Tag",
@@ -773,9 +760,13 @@ if custom_tags_list:
     if picked_tag_to_remove:
         _delete_specific_custom_tag(picked_tag_to_remove)
         st.rerun()
-# --- END SUBSECTION: CUSTOM TAG ADD & REMOVE DROPDOWN (UI & HANDLER) ---
+# ------------------------------------------
+# END 4C: TAGS UI (PILLS, ADD & REMOVE)
+# ------------------------------------------
 
-# Line bar between tag controls and the save button
+# ------------------------------------------
+# 4D: EMAIL SAVE, SIGN-OUT & SUPABASE UPSERT
+# ------------------------------------------
 st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
@@ -795,7 +786,6 @@ if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_ta
 active_email = _normalize_email(st.session_state.user_email)
 
 if not active_email:
-    # Shown when no email is entered: visit notice, email input, submit button, and Privacy Policy link
     st.caption(
         "The button above only saves your verse layouts, notes and tags below for this visit. "
         "Don't lose your work. Enter your email below to retrieve your progress everytime you visit. Plus get notified "
@@ -808,7 +798,6 @@ if not active_email:
         key="inline_save_email_input",
         on_change=_on_inline_email_enter,
     )
-# --- REPLACED BLOCK: Inline Save & Stay Updated (lines ~752-762) ---
     if st.session_state.email_feedback_msg:
         st.caption(st.session_state.email_feedback_msg)
     if st.button("Save & Stay Updated", key="inline_save_email_btn", use_container_width=True):
@@ -826,6 +815,7 @@ if not active_email:
                         {"email": st.session_state.user_email, "site_updates": True},
                         on_conflict="email",
                     ).execute()
+                    _sync_active_email_entries()
                     st.session_state.email_feedback_msg = (
                         f"Saved {st.session_state.user_email} for updates and progress."
                     )
@@ -844,9 +834,7 @@ if not active_email:
         "🔒 Privacy Policy</a></div>",
         unsafe_allow_html=True,
     )
-    # --- END REPLACED BLOCK: Inline Save & Stay Updated ---
 else:
-    # Once an email is active, display the signed-in email and Sign Out button with confirmation guard
     st.markdown(
         """
         <style>
@@ -861,7 +849,6 @@ else:
     if st.button("Sign Out", key="change_email_btn", type="primary", use_container_width=True):
         st.session_state.confirm_clear_email = True
 
-    # Two-step confirmation before clearing active session view on shared devices
     if st.session_state.confirm_clear_email:
         st.warning(
             "Signing out removes the active email and clears saved items shown on this screen "
@@ -877,8 +864,13 @@ else:
             if st.button("Cancel", key="confirm_clear_email_no", use_container_width=True):
                 st.session_state.confirm_clear_email = False
                 st.rerun()
+# ------------------------------------------
+# END 4D: EMAIL SAVE, SIGN-OUT & SUPABASE UPSERT
+# ------------------------------------------
 
-# Render saved verse version entries if any exist in the active session
+# ------------------------------------------
+# 4E: SAVED VERSE CARDS & REORDERING
+# ------------------------------------------
 if st.session_state.saved_translation_entries:
     st.markdown("---")
     st.markdown("### 📌 Your Saved Verse Versions")
@@ -897,7 +889,6 @@ if st.session_state.saved_translation_entries:
         if open_layout_key not in st.session_state:
             st.session_state[open_layout_key] = False
 
-        # Entry header: verse reference, card order summary, saved notes, and theme tag pills
         st.markdown(f"**{item['verse']}** `{order_display}`")
         st.write(item["notes"])
         if item["tags"]:
@@ -905,7 +896,6 @@ if st.session_state.saved_translation_entries:
             st.markdown(f"<div>{pills_html}</div>", unsafe_allow_html=True)
         st.write("")
 
-        # Toggle button that stays open across arrow clicks until toggled off or applied
         toggle_label = (
             "▴ Hide This Card Layout"
             if st.session_state[open_layout_key]
@@ -918,7 +908,6 @@ if st.session_state.saved_translation_entries:
         if st.session_state[open_layout_key]:
             saved_match = re.match(r"^\s*([1-3]?\s*[A-Za-z]+)\s+(\d+):(\d+)\s*$", item["verse"])
 
-            # 2-column saved card grid with Left, Right, Up, and Down reorder controls
             for row_start in range(0, len(order_list), 2):
                 saved_cols = st.columns(2)
                 for col_offset in range(2):
@@ -963,7 +952,6 @@ if st.session_state.saved_translation_entries:
                             unsafe_allow_html=True,
                         )
 
-                        # Directional buttons keep this layout drawer open after swapping cards
                         s_l, s_r, s_u, s_d = st.columns(4)
                         with s_l:
                             if card_idx > 0 and card_idx % 2 == 1 and st.button(
@@ -1026,7 +1014,6 @@ if st.session_state.saved_translation_entries:
                                 _sync_active_email_entries()
                                 st.rerun()
 
-            # Action row: Apply to Top Grid on the left + two-step Confirm/Cancel Delete on the right
             apply_col, delete_col = st.columns([2, 1], vertical_alignment="center")
             with apply_col:
                 st.button(
@@ -1069,6 +1056,10 @@ if st.session_state.saved_translation_entries:
                             st.session_state[confirm_del_key] = False
                             st.session_state[open_layout_key] = True
                             st.rerun()
+# ------------------------------------------
+# END 4E: SAVED VERSE CARDS & REORDERING
+# ------------------------------------------
+
 # ==========================================
 # END SECTION 4
 # ==========================================
