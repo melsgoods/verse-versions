@@ -749,10 +749,35 @@ if not active_email:
         key="inline_save_email_input",
         on_change=_on_inline_email_enter,
     )
+# --- REPLACED BLOCK: Inline Save & Stay Updated (lines ~752-762) ---
     if st.session_state.email_feedback_msg:
         st.caption(st.session_state.email_feedback_msg)
     if st.button("Save & Stay Updated", key="inline_save_email_btn", use_container_width=True):
-        _apply_email_from_input(st.session_state.get("inline_save_email_input", ""))
+        _raw_email = (st.session_state.get("inline_save_email_input", "") or "").strip().lower()
+        _apply_email_from_input(_raw_email)
+        if _normalize_email(st.session_state.user_email):
+            try:
+                _sb_url = st.secrets.get("SUPABASE_URL", "")
+                _sb_key = st.secrets.get("SUPABASE_KEY", "")
+                if _sb_url and _sb_key:
+                    from supabase import create_client
+
+                    _sb = create_client(_sb_url, _sb_key)
+                    _sb.table("users").upsert(
+                        {"email": st.session_state.user_email, "site_updates": True},
+                        on_conflict="email",
+                    ).execute()
+                    st.session_state.email_feedback_msg = (
+                        f"Saved {st.session_state.user_email} for updates and progress."
+                    )
+                else:
+                    st.session_state.email_feedback_msg = (
+                        "Saved for this visit (database secrets not found)."
+                    )
+            except Exception as _sb_err:
+                st.session_state.email_feedback_msg = (
+                    f"Saved locally, but database sync had an issue: {_sb_err}"
+                )
         st.rerun()
     st.markdown(
         '<div style="margin-top: 0.25rem; font-size: 0.85rem;">'
@@ -760,6 +785,7 @@ if not active_email:
         "🔒 Privacy Policy</a></div>",
         unsafe_allow_html=True,
     )
+    # --- END REPLACED BLOCK: Inline Save & Stay Updated ---
 else:
     # Once an email is active, display the signed-in email and Sign Out button with confirmation guard
     st.markdown(
