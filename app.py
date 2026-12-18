@@ -837,7 +837,7 @@ if st.button("List Save Verse Layouts, Notes & Tags Below", key="save_verse_layo
 if not active_email:
     st.caption(
         "Don't lose your work. Enter your email below to retrieve your progress everytime you visit. "
-        "Stay updated on new features, sales and discounts!"
+        "Plus stay updated on new features, sales and discounts!"
     )
     with st.form("inline_save_email_form", clear_on_submit=False):
         submitted_email = st.text_input(
