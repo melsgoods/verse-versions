@@ -398,35 +398,6 @@ if "remove_tag_nonce" not in st.session_state:
 # Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
 if "user_email" not in st.session_state:
     st.session_state.user_email = ""
-if "saved_entries_by_email" not in st.session_state:# ------------------------------------------
-# 4A: STATE, TAGS & SUPABASE EMAIL HELPERS
-# ------------------------------------------
-DEFAULT_TAGS = [
-    "Faith", "Grace", "Mercy", "Salvation", "Love", "Prayer", "Righteousness",
-    "Truth", "Glory", "Wisdom", "Guidance", "Patience", "Humility",
-    "Discernment", "Peace", "Comfort", "Hope", "Joy", "Strength", "Courage",
-    "Rest", "Refuge", "Healing", "Provision",
-]
-
-# Initialize session state keys used for tags, saved entries, notes, and scroll actions
-if "available_tags" not in st.session_state:
-    st.session_state.available_tags = list(DEFAULT_TAGS)
-if "selected_tags" not in st.session_state:
-    st.session_state.selected_tags = []
-if "saved_translation_entries" not in st.session_state:
-    st.session_state.saved_translation_entries = []
-if "study_notes_area" not in st.session_state:
-    st.session_state.study_notes_area = ""
-if "scroll_trigger_count" not in st.session_state:
-    st.session_state.scroll_trigger_count = 0
-if "pills_widget_nonce" not in st.session_state:
-    st.session_state.pills_widget_nonce = 0
-if "remove_tag_nonce" not in st.session_state:
-    st.session_state.remove_tag_nonce = 0
-
-# Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
-if "user_email" not in st.session_state:
-    st.session_state.user_email = ""
 if "saved_entries_by_email" not in st.session_state:
     st.session_state.saved_entries_by_email = {}
 if "confirm_clear_email" not in st.session_state:
@@ -506,8 +477,8 @@ def _load_entries_for_email(email: str):
                 if latest_tags:
                     _restore_tags_from_list(latest_tags)
                 return [dict(item) for item in entries]
-        except Exception as exc:
-            st.caption(f"Load debug: {exc}")
+        except Exception:
+            pass
     fallback = [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
     if fallback and isinstance(fallback[0].get("tags"), list):
         _restore_tags_from_list(fallback[0]["tags"])
@@ -532,8 +503,8 @@ def _sync_active_email_entries():
                 },
                 on_conflict="email",
             ).execute()
-        except Exception as exc:
-            st.caption(f"Sync debug: {exc}")
+        except Exception:
+            pass
 
 
 def _save_entry_for_active_email(entry_payload: dict):
@@ -703,6 +674,40 @@ if scroll_seq > 0:
 # END 4A: STATE, TAGS & SUPABASE EMAIL HELPERS
 # ------------------------------------------
 
+# ------------------------------------------
+# 4B: PERSONAL STUDY NOTES UI
+# ------------------------------------------
+st.markdown(
+    """
+    <style>
+    .stElementContainer:has(.study-notes-top-marker) {
+        display: none !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
+        margin-top: 0.1rem !important;
+        margin-bottom: 0.25rem !important;
+    }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        margin-bottom: 0.2rem !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown('<div class="study-notes-top-marker"></div>', unsafe_allow_html=True)
+st.markdown("---")
+st.subheader("📝 Personal Study Notes")
+st.write(f"Jot down your thoughts and takeaways for **{verse_query}**:")
+
+user_notes = st.text_area(
+    "Study Notes:",
+    placeholder="Type your personal insights or observations here...",
+    label_visibility="collapsed",
+    key="study_notes_area",
+)
 # ------------------------------------------
 # END 4B: PERSONAL STUDY NOTES UI
 # ------------------------------------------
