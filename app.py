@@ -392,14 +392,10 @@ for _k, _v in {
     "confirm_clear_email": False,
     "email_feedback_msg": "",
     "supabase_error_msg": "",
-    "pending_email_input_clear": False,
+    "supabase_last_sync_count": 0,
 }.items():
     if _k not in st.session_state:
         st.session_state[_k] = list(_v) if isinstance(_v, list) else (dict(_v) if isinstance(_v, dict) else _v)
-
-if st.session_state.get("pending_email_input_clear"):
-    st.session_state["inline_save_email_input"] = ""
-    st.session_state["pending_email_input_clear"] = False
 
 
 def _normalize_email(raw_email: str) -> str:
@@ -413,9 +409,10 @@ def _is_valid_email(email: str) -> bool:
 
 def _get_supabase_client():
     try:
-        sb_url = st.secrets.get("SUPABASE_URL", "")
-        sb_key = st.secrets.get("SUPABASE_KEY", "")
+        sb_url = str(st.secrets.get("SUPABASE_URL", "") or "").strip()
+        sb_key = str(st.secrets.get("SUPABASE_KEY", "") or "").strip()
         if not sb_url or not sb_key:
+            st.session_state.supabase_error_msg = "Missing SUPABASE_URL or SUPABASE_KEY in Streamlit Secrets."
             return None
         from supabase import create_client
         return create_client(sb_url, sb_key)
@@ -447,10 +444,11 @@ def _restore_tags_from_list(raw_tags):
 
 def _normalize_entry_item(item: dict) -> dict:
     entry = dict(item or {})
-    entry["verse"] = (entry.get("verse") or "").strip()
-    entry["notes"] = (entry.get("notes") or "").strip()
-    entry["tags"] = list(entry.get("tags") or [])
-    entry["card_order"] = list(entry.get("card_order") or TRANSLATIONS.keys())
+    entry["verse"] = str(entry.get("verse") or "").strip()
+    entry["notes"] = str(entry.get("notes") or "").strip()
+    entry["tags"] = [str(t).strip() for t in (entry.get("tags") or []) if str(t).strip()]
+    raw_order = entry.get("card_order") or list(TRANSLATIONS.keys())
+    entry["card_order"] = [str(c).strip() for c in raw_order if str(c).strip() in TRANSLATIONS] or list(TRANSLATIONS.keys())
     if not entry.get("saved_id"):
         entry["saved_id"] = (
             f"{entry['verse']}|{entry['notes']}|{','.join(entry['tags'])}|{','.join(entry['card_order'])}"
@@ -459,14 +457,15 @@ def _normalize_entry_item(item: dict) -> dict:
 
 
 def _build_entry_payload(verse_text: str, notes_text: str, tags_list: list, order_list: list) -> dict:
-    clean_verse = (verse_text or "").strip()
-    clean_notes = (notes_text or "").strip()
-    clean_tags = list(tags_list or [])
-    clean_order = list(order_list or TRANSLATIONS.keys())
-    stamp = str(st.session_state.get("scroll_trigger_count", 0))
+    clean_verse = str(verse_text or "").strip()
+    clean_notes = str(notes_text or "").strip()
+    clean_tags = [str(t).strip() for t in (tags_list or []) if str(t).strip()]
+    clean_order = [str(c).strip() for c in (order_list or []) if str(c).strip() in TRANSLATIONS] or list(TRANSLATIONS.keys())
+    seq = len(st.session_state.saved_translation_entries) + 1
+    stamp = int(st.session_state.get("scroll_trigger_count", 0))
     return _normalize_entry_item(
         {
-            "saved_id": f"{clean_verse}|{clean_notes}|{','.join(clean_tags)}|{','.join(clean_order)}|n{len(st.session_state.saved_translation_entries) + 1}|t{stamp}",
+            "saved_id": f"{clean_verse}|{clean_notes}|{','.join(clean_tags)}|{','.join(clean_order)}|n{seq}|t{stamp}",
             "verse": clean_verse,
             "notes": clean_notes,
             "tags": clean_tags,
@@ -481,10 +480,10 @@ def _prepend_unique_entry(entries_list, entry_payload: dict):
         _normalize_entry_item(item)
         for item in (entries_list or [])
         if not (
-            (item.get("verse") or "").strip() == norm["verse"]
-            and (item.get("notes") or "").strip() == norm["notes"]
-            and list(item.get("tags") or []) == norm["tags"]
-            and list(item.get("card_order") or []) == norm["card_order"]
+            item.get("verse") == norm["verse"]
+            and item.get("notes") == norm["notes"]
+            and item.get("tags") == norm["tags"]
+            and item.get("card_order") == norm["card_order"]
         )
     ]
     return [norm] + remaining
@@ -497,7 +496,7 @@ def _fetch_remote_progress(email: str):
         return [], ""
     res = (
         sb.table("user_progress")
-        .select("saved_entries, study_notes")
+        .select("email, saved_entries, study_notes")
         .eq("email", clean_email)
         .limit(1)
         .execute()
@@ -506,10 +505,8 @@ def _fetch_remote_progress(email: str):
     if not rows:
         return [], ""
     row = rows[0]
-    remote_entries = [
-        _normalize_entry_item(item)
-        for item in (row.get("saved_entries") if isinstance(row.get("saved_entries"), list) else [])
-    ]
+    raw_entries = row.get("saved_entries")
+    remote_entries = [_normalize_entry_item(item) for item in raw_entries] if isinstance(raw_entries, list) else []
     remote_notes = str(row.get("study_notes") or "")
     return remote_entries, remote_notes
 
@@ -520,57 +517,84 @@ def _load_entries_for_email(email: str):
         return []
     try:
         remote_entries, remote_notes = _fetch_remote_progress(clean_email)
-        if remote_notes.strip() or not st.session_state.get("study_notes_area", "").strip():
+        if remote_notes.strip() or not str(st.session_state.get("study_notes_area", "") or "").strip():
             st.session_state.study_notes_area = remote_notes
         st.session_state.saved_entries_by_email[clean_email] = remote_entries
         if remote_entries and isinstance(remote_entries[0].get("tags"), list):
             _restore_tags_from_list(remote_entries[0]["tags"])
         st.session_state.supabase_error_msg = ""
+        st.session_state.supabase_last_sync_count = len(remote_entries)
         return [dict(item) for item in remote_entries]
     except Exception as exc:
         st.session_state.supabase_error_msg = f"Could not load from Supabase: {exc}"
-        cached = [_normalize_entry_item(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
-        return cached
+        return [_normalize_entry_item(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
+
+
+def _write_progress_to_supabase(email: str, entries_list: list, notes_text: str):
+    clean_email = _normalize_email(email)
+    if not clean_email:
+        st.session_state.supabase_error_msg = "No active email to save under."
+        return False
+
+    snapshot = [_normalize_entry_item(item) for item in (entries_list or [])]
+    notes_snapshot = str(notes_text or "").strip() or (snapshot[0]["notes"] if snapshot else "")
+
+    sb = _get_supabase_client()
+    if sb is None:
+        return False
+
+    try:
+        sb.table("users").upsert(
+            {"email": clean_email, "site_updates": True},
+            on_conflict="email",
+        ).execute()
+
+        upsert_res = (
+            sb.table("user_progress")
+            .upsert(
+                {
+                    "email": clean_email,
+                    "saved_entries": snapshot,
+                    "study_notes": notes_snapshot,
+                },
+                on_conflict="email",
+            )
+            .execute()
+        )
+        upsert_rows = getattr(upsert_res, "data", None) or []
+
+        verified_entries, verified_notes = _fetch_remote_progress(clean_email)
+        st.session_state.saved_entries_by_email[clean_email] = verified_entries
+        st.session_state.saved_translation_entries = [dict(item) for item in verified_entries]
+        st.session_state.supabase_last_sync_count = len(verified_entries)
+        st.session_state.supabase_error_msg = ""
+
+        if not upsert_rows and not verified_entries and not verified_notes:
+            st.session_state.supabase_error_msg = (
+                "Supabase returned 0 rows after upsert. Check RLS policies or unique constraint on user_progress.email."
+            )
+            return False
+        return True
+    except Exception as exc:
+        st.session_state.supabase_error_msg = f"Supabase write failed: {exc}"
+        return False
 
 
 def _sync_active_email_entries(override_notes: str | None = None):
     active_email = _normalize_email(st.session_state.user_email)
     if not active_email:
         return False
-    snapshot = [_normalize_entry_item(item) for item in st.session_state.saved_translation_entries]
-    st.session_state.saved_translation_entries = snapshot
-    notes_snapshot = (
+    notes_val = (
         override_notes
         if override_notes is not None
-        else (st.session_state.get("study_notes_area", "") or (snapshot[0]["notes"] if snapshot else ""))
+        else str(st.session_state.get("study_notes_area", "") or "")
     )
-    st.session_state.saved_entries_by_email[active_email] = [dict(item) for item in snapshot]
-
-    sb = _get_supabase_client()
-    if sb is None:
-        st.session_state.supabase_error_msg = "Supabase secrets (SUPABASE_URL / SUPABASE_KEY) are missing."
-        return False
-    try:
-        sb.table("users").upsert(
-            {"email": active_email, "site_updates": True},
-            on_conflict="email",
-        ).execute()
-        sb.table("user_progress").upsert(
-            {
-                "email": active_email,
-                "saved_entries": snapshot,
-                "study_notes": notes_snapshot,
-            },
-            on_conflict="email",
-        ).execute()
-        # Verify the row actually stored in Supabase
-        verified_entries, verified_notes = _fetch_remote_progress(active_email)
-        st.session_state.saved_entries_by_email[active_email] = verified_entries
-        st.session_state.supabase_error_msg = ""
-        return True
-    except Exception as exc:
-        st.session_state.supabase_error_msg = f"Supabase write failed: {exc}"
-        return False
+    ok = _write_progress_to_supabase(active_email, st.session_state.saved_translation_entries, notes_val)
+    if ok:
+        st.session_state.email_feedback_msg = (
+            f"Synced {len(st.session_state.saved_translation_entries)} item(s) to Supabase for {active_email}."
+        )
+    return ok
 
 
 def _save_and_sync_email(raw_email: str, verse_text: str, notes_text: str, tags_list: list, order_list: list):
@@ -587,32 +611,28 @@ def _save_and_sync_email(raw_email: str, verse_text: str, notes_text: str, tags_
     st.session_state.email_feedback_msg = ""
     st.session_state.supabase_error_msg = ""
 
-    remote_entries, _ = _fetch_remote_progress(cleaned)
-    entries = list(remote_entries)
-    clean_notes = (notes_text or "").strip()
+    try:
+        remote_entries, _ = _fetch_remote_progress(cleaned)
+    except Exception as exc:
+        st.session_state.supabase_error_msg = f"Supabase read failed: {exc}"
+        return False
+
+    merged = list(remote_entries)
+    for local_item in st.session_state.saved_translation_entries:
+        merged = _prepend_unique_entry(merged, local_item)
+
+    clean_notes = str(notes_text or "").strip()
     if clean_notes:
         draft_entry = _build_entry_payload(verse_text, clean_notes, tags_list, order_list)
-        entries = _prepend_unique_entry(entries, draft_entry)
+        merged = _prepend_unique_entry(merged, draft_entry)
 
-    st.session_state.saved_translation_entries = entries
-    ok = _sync_active_email_entries(override_notes=clean_notes or (entries[0]["notes"] if entries else ""))
+    st.session_state.saved_translation_entries = merged
+    ok = _write_progress_to_supabase(cleaned, merged, clean_notes)
     if ok:
-        st.session_state.email_feedback_msg = f"Saved and synced to Supabase under {cleaned}."
-        st.session_state.pending_email_input_clear = True
+        st.session_state.email_feedback_msg = (
+            f"Saved & verified {len(st.session_state.saved_translation_entries)} item(s) in Supabase for {cleaned}."
+        )
     return ok
-
-
-def _on_inline_email_enter():
-    raw = _normalize_email(st.session_state.get("inline_save_email_input", ""))
-    if not raw:
-        return
-    if not _is_valid_email(raw):
-        st.session_state.email_feedback_msg = "Please enter a valid email address."
-        return
-    st.session_state.user_email = raw
-    st.session_state.confirm_clear_email = False
-    st.session_state.saved_translation_entries = _load_entries_for_email(raw)
-    st.session_state.pending_email_input_clear = True
 
 
 def _switch_or_clear_email_session():
@@ -621,7 +641,7 @@ def _switch_or_clear_email_session():
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
     st.session_state.supabase_error_msg = ""
-    st.session_state.pending_email_input_clear = True
+    st.session_state.supabase_last_sync_count = 0
 
 
 def _get_custom_tags():
@@ -795,44 +815,49 @@ if custom_tags_list:
 # 4D: EMAIL SAVE, SIGN-OUT & SUPABASE UPSERT
 # ------------------------------------------
 st.markdown("---")
+active_email = _normalize_email(st.session_state.user_email)
+
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
-    if user_notes.strip():
-        entry = _build_entry_payload(verse_query, user_notes, list(st.session_state.selected_tags), list(active_codes))
+    clean_note_now = str(user_notes or "").strip()
+    if clean_note_now:
+        entry = _build_entry_payload(verse_query, clean_note_now, list(st.session_state.selected_tags), list(active_codes))
         st.session_state.saved_translation_entries = _prepend_unique_entry(
             st.session_state.saved_translation_entries, entry
         )
-        st.caption("Saved for this visit.")
+        if active_email:
+            if _sync_active_email_entries(override_notes=clean_note_now):
+                st.success(st.session_state.email_feedback_msg)
+            else:
+                st.error(st.session_state.supabase_error_msg or "Failed to sync to Supabase.")
+        else:
+            st.caption("Saved for this visit. Enter your email below to sync to Supabase.")
     else:
         st.warning("Please add some notes before saving.")
 
-active_email = _normalize_email(st.session_state.user_email)
-
 if not active_email:
     st.caption(
-        "The button above only saves your verse layouts, notes and tags below for this visit. "
-        "Don't lose your work. Enter your email below to retrieve your progress everytime you visit. Plus get notified "
-        "when new features launch."
+        "Enter your email below to save your progress to Supabase and retrieve it across visits."
     )
-    st.text_input(
-        "Email address",
-        placeholder="you@example.com",
-        label_visibility="collapsed",
-        key="inline_save_email_input",
-        on_change=_on_inline_email_enter,
-    )
+    with st.form("inline_save_email_form", clear_on_submit=False):
+        submitted_email = st.text_input(
+            "Email address",
+            placeholder="you@example.com",
+            label_visibility="collapsed",
+        )
+        submitted_btn = st.form_submit_button("Save & Stay Updated", use_container_width=True)
+
+    if submitted_btn:
+        _draft_notes = str(st.session_state.get("study_notes_area", "") or "").strip()
+        _draft_tags = list(st.session_state.selected_tags)
+        _draft_order = list(active_codes)
+        if _save_and_sync_email(submitted_email, verse_query, _draft_notes, _draft_tags, _draft_order):
+            st.rerun()
+
     if st.session_state.email_feedback_msg:
         st.caption(st.session_state.email_feedback_msg)
     if st.session_state.supabase_error_msg:
         st.error(st.session_state.supabase_error_msg)
-    if st.button("Save & Stay Updated", key="inline_save_email_btn", use_container_width=True):
-        _raw_email = st.session_state.get("inline_save_email_input", "")
-        _draft_notes = (st.session_state.get("study_notes_area", "") or "").strip()
-        _draft_tags = list(st.session_state.selected_tags)
-        _draft_order = list(active_codes)
-        if _save_and_sync_email(_raw_email, verse_query, _draft_notes, _draft_tags, _draft_order):
-            st.rerun()
-        else:
-            st.error(st.session_state.supabase_error_msg or st.session_state.email_feedback_msg)
+
     st.markdown(
         '<div style="margin-top: 0.25rem; font-size: 0.85rem;">'
         '<a href="/privacy" target="_self" style="text-decoration: none; color: inherit;">'
@@ -849,18 +874,25 @@ else:
         unsafe_allow_html=True,
     )
     st.caption(f"Saved under **{active_email}**")
+    if st.button("Sync Saved Items to Supabase", key="sync_now_supabase_btn", use_container_width=True):
+        if _sync_active_email_entries():
+            st.success(st.session_state.email_feedback_msg)
+        else:
+            st.error(st.session_state.supabase_error_msg or "Sync failed.")
+
     if st.session_state.email_feedback_msg:
         st.caption(st.session_state.email_feedback_msg)
     if st.session_state.supabase_error_msg:
         st.error(st.session_state.supabase_error_msg)
+
     if st.button("Sign Out", key="change_email_btn", type="primary", use_container_width=True):
         st.session_state.confirm_clear_email = True
 
     if st.session_state.confirm_clear_email:
         st.warning(
             "Signing out removes the active email and clears saved items shown on this screen "
-            "so someone else on a shared device won't see them. Once database saving is connected, "
-            "entering this email again will bring your saved data back."
+            "so someone else on a shared device won't see them. Entering this email again will "
+            "reload your saved data from Supabase."
         )
         c_yes, c_no = st.columns(2)
         with c_yes:
@@ -1014,6 +1046,9 @@ if st.session_state.saved_translation_entries:
 # END 4E: SAVED VERSE CARDS & REORDERING
 # ------------------------------------------
 
+# ==========================================
+# END SECTION 4
+# ==========================================
 # ==========================================
 # END SECTION 4
 # ==========================================
