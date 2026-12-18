@@ -477,8 +477,8 @@ def _load_entries_for_email(email: str):
                 if latest_tags:
                     _restore_tags_from_list(latest_tags)
                 return [dict(item) for item in entries]
-        except Exception:
-            pass
+except Exception as exc:
+          st.caption(f"Load debug: {exc}")
     fallback = [dict(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
     if fallback and isinstance(fallback[0].get("tags"), list):
         _restore_tags_from_list(fallback[0]["tags"])
@@ -503,8 +503,8 @@ def _sync_active_email_entries():
                 },
                 on_conflict="email",
             ).execute()
-        except Exception:
-            pass
+    except Exception as exc:
+          st.caption(f"Sync debug: {exc}")
 
 
 def _save_entry_for_active_email(entry_payload: dict):
