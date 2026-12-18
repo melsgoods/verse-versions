@@ -887,9 +887,8 @@ else:
 
     if st.session_state.confirm_clear_email:
         st.warning(
-            "Signing out removes the active email and clears saved items shown on this screen "
-            "so someone else on a shared device won't see them. Entering this email again will "
-            "reload your saved data."
+            "Signing out removes the active email and clears saved items shown on this screen. "
+            "Entering your email again will reload your saved items."
         )
         c_yes, c_no = st.columns(2)
         with c_yes:
