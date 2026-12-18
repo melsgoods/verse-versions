@@ -369,10 +369,6 @@ else:
 # 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
 # ==========================================
 
-# ==========================================
-# 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
-# ==========================================
-
 # ------------------------------------------
 # 4A: STATE, TAGS & SUPABASE EMAIL HELPERS
 # ------------------------------------------
@@ -383,33 +379,27 @@ DEFAULT_TAGS = [
     "Rest", "Refuge", "Healing", "Provision",
 ]
 
-# Initialize session state keys used for tags, saved entries, notes, and scroll actions
-if "available_tags" not in st.session_state:
-    st.session_state.available_tags = list(DEFAULT_TAGS)
-if "selected_tags" not in st.session_state:
-    st.session_state.selected_tags = []
-if "saved_translation_entries" not in st.session_state:
-    st.session_state.saved_translation_entries = []
-if "study_notes_area" not in st.session_state:
-    st.session_state.study_notes_area = ""
-if "scroll_trigger_count" not in st.session_state:
-    st.session_state.scroll_trigger_count = 0
-if "pills_widget_nonce" not in st.session_state:
-    st.session_state.pills_widget_nonce = 0
-if "remove_tag_nonce" not in st.session_state:
-    st.session_state.remove_tag_nonce = 0
+for _k, _v in {
+    "available_tags": list(DEFAULT_TAGS),
+    "selected_tags": [],
+    "saved_translation_entries": [],
+    "study_notes_area": "",
+    "scroll_trigger_count": 0,
+    "pills_widget_nonce": 0,
+    "remove_tag_nonce": 0,
+    "user_email": "",
+    "saved_entries_by_email": {},
+    "confirm_clear_email": False,
+    "email_feedback_msg": "",
+    "supabase_error_msg": "",
+    "pending_email_input_clear": False,
+}.items():
+    if _k not in st.session_state:
+        st.session_state[_k] = list(_v) if isinstance(_v, list) else (dict(_v) if isinstance(_v, dict) else _v)
 
-# Initialize session state for active email, email-keyed history, sign-out confirmation, and input messages
-if "user_email" not in st.session_state:
-    st.session_state.user_email = ""
-if "saved_entries_by_email" not in st.session_state:
-    st.session_state.saved_entries_by_email = {}
-if "confirm_clear_email" not in st.session_state:
-    st.session_state.confirm_clear_email = False
-if "email_feedback_msg" not in st.session_state:
-    st.session_state.email_feedback_msg = ""
-if "supabase_error_msg" not in st.session_state:
-    st.session_state.supabase_error_msg = ""
+if st.session_state.get("pending_email_input_clear"):
+    st.session_state["inline_save_email_input"] = ""
+    st.session_state["pending_email_input_clear"] = False
 
 
 def _normalize_email(raw_email: str) -> str:
@@ -429,7 +419,8 @@ def _get_supabase_client():
             return None
         from supabase import create_client
         return create_client(sb_url, sb_key)
-    except Exception:
+    except Exception as exc:
+        st.session_state.supabase_error_msg = f"Supabase client error: {exc}"
         return None
 
 
@@ -467,85 +458,6 @@ def _normalize_entry_item(item: dict) -> dict:
     return entry
 
 
-def _merge_entry_lists(primary_list, secondary_list):
-    merged = []
-    seen_ids = set()
-    for raw_list in (primary_list or [], secondary_list or []):
-        for raw_item in raw_list:
-            norm = _normalize_entry_item(raw_item)
-            key = norm["saved_id"]
-            if key in seen_ids:
-                continue
-            seen_ids.add(key)
-            merged.append(norm)
-    return merged
-
-
-def _load_entries_for_email(email: str):
-    clean_email = _normalize_email(email)
-    if not clean_email:
-        return []
-    local_cache = [_normalize_entry_item(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
-    sb = _get_supabase_client()
-    if sb is not None:
-        try:
-            res = (
-                sb.table("user_progress")
-                .select("saved_entries, study_notes")
-                .eq("email", clean_email)
-                .limit(1)
-                .execute()
-            )
-            rows = getattr(res, "data", None) or []
-            if rows:
-                row = rows[0]
-                if "study_notes" in row and row["study_notes"] is not None:
-                    remote_notes = str(row["study_notes"])
-                    if remote_notes.strip() or not st.session_state.get("study_notes_area", "").strip():
-                        st.session_state.study_notes_area = remote_notes
-                remote_entries = []
-                if isinstance(row.get("saved_entries"), list):
-                    remote_entries = [_normalize_entry_item(item) for item in row["saved_entries"]]
-                st.session_state.saved_entries_by_email[clean_email] = remote_entries
-                latest_tags = []
-                if remote_entries and isinstance(remote_entries[0].get("tags"), list):
-                    latest_tags = list(remote_entries[0]["tags"])
-                if latest_tags:
-                    _restore_tags_from_list(latest_tags)
-                return [dict(item) for item in remote_entries]
-        except Exception as exc:
-            st.session_state.supabase_error_msg = f"Could not load saved entries from database: {exc}"
-    if local_cache and isinstance(local_cache[0].get("tags"), list):
-        _restore_tags_from_list(local_cache[0]["tags"])
-    return local_cache
-
-
-def _sync_active_email_entries():
-    active_email = _normalize_email(st.session_state.user_email)
-    if not active_email:
-        return
-    snapshot = [_normalize_entry_item(item) for item in st.session_state.saved_translation_entries]
-    st.session_state.saved_translation_entries = snapshot
-    notes_snapshot = st.session_state.get("study_notes_area", "")
-    if not notes_snapshot.strip() and snapshot:
-        notes_snapshot = snapshot[0].get("notes", "")
-    st.session_state.saved_entries_by_email[active_email] = [dict(item) for item in snapshot]
-    sb = _get_supabase_client()
-    if sb is not None:
-        try:
-            sb.table("user_progress").upsert(
-                {
-                    "email": active_email,
-                    "saved_entries": snapshot,
-                    "study_notes": notes_snapshot,
-                },
-                on_conflict="email",
-            ).execute()
-            st.session_state.supabase_error_msg = ""
-        except Exception as exc:
-            st.session_state.supabase_error_msg = f"Supabase write failed: {exc}"
-
-
 def _build_entry_payload(verse_text: str, notes_text: str, tags_list: list, order_list: list) -> dict:
     clean_verse = (verse_text or "").strip()
     clean_notes = (notes_text or "").strip()
@@ -563,11 +475,11 @@ def _build_entry_payload(verse_text: str, notes_text: str, tags_list: list, orde
     )
 
 
-def _save_entry_for_visit_only(entry_payload: dict):
+def _prepend_unique_entry(entries_list, entry_payload: dict):
     norm = _normalize_entry_item(entry_payload)
     remaining = [
         _normalize_entry_item(item)
-        for item in st.session_state.saved_translation_entries
+        for item in (entries_list or [])
         if not (
             (item.get("verse") or "").strip() == norm["verse"]
             and (item.get("notes") or "").strip() == norm["notes"]
@@ -575,27 +487,132 @@ def _save_entry_for_visit_only(entry_payload: dict):
             and list(item.get("card_order") or []) == norm["card_order"]
         )
     ]
-    st.session_state.saved_translation_entries = [norm] + remaining
+    return [norm] + remaining
 
 
-def _apply_email_from_input(raw_value: str):
-    cleaned = _normalize_email(raw_value)
+def _fetch_remote_progress(email: str):
+    clean_email = _normalize_email(email)
+    sb = _get_supabase_client()
+    if sb is None or not clean_email:
+        return [], ""
+    res = (
+        sb.table("user_progress")
+        .select("saved_entries, study_notes")
+        .eq("email", clean_email)
+        .limit(1)
+        .execute()
+    )
+    rows = getattr(res, "data", None) or []
+    if not rows:
+        return [], ""
+    row = rows[0]
+    remote_entries = [
+        _normalize_entry_item(item)
+        for item in (row.get("saved_entries") if isinstance(row.get("saved_entries"), list) else [])
+    ]
+    remote_notes = str(row.get("study_notes") or "")
+    return remote_entries, remote_notes
+
+
+def _load_entries_for_email(email: str):
+    clean_email = _normalize_email(email)
+    if not clean_email:
+        return []
+    try:
+        remote_entries, remote_notes = _fetch_remote_progress(clean_email)
+        if remote_notes.strip() or not st.session_state.get("study_notes_area", "").strip():
+            st.session_state.study_notes_area = remote_notes
+        st.session_state.saved_entries_by_email[clean_email] = remote_entries
+        if remote_entries and isinstance(remote_entries[0].get("tags"), list):
+            _restore_tags_from_list(remote_entries[0]["tags"])
+        st.session_state.supabase_error_msg = ""
+        return [dict(item) for item in remote_entries]
+    except Exception as exc:
+        st.session_state.supabase_error_msg = f"Could not load from Supabase: {exc}"
+        cached = [_normalize_entry_item(item) for item in st.session_state.saved_entries_by_email.get(clean_email, [])]
+        return cached
+
+
+def _sync_active_email_entries(override_notes: str | None = None):
+    active_email = _normalize_email(st.session_state.user_email)
+    if not active_email:
+        return False
+    snapshot = [_normalize_entry_item(item) for item in st.session_state.saved_translation_entries]
+    st.session_state.saved_translation_entries = snapshot
+    notes_snapshot = (
+        override_notes
+        if override_notes is not None
+        else (st.session_state.get("study_notes_area", "") or (snapshot[0]["notes"] if snapshot else ""))
+    )
+    st.session_state.saved_entries_by_email[active_email] = [dict(item) for item in snapshot]
+
+    sb = _get_supabase_client()
+    if sb is None:
+        st.session_state.supabase_error_msg = "Supabase secrets (SUPABASE_URL / SUPABASE_KEY) are missing."
+        return False
+    try:
+        sb.table("users").upsert(
+            {"email": active_email, "site_updates": True},
+            on_conflict="email",
+        ).execute()
+        sb.table("user_progress").upsert(
+            {
+                "email": active_email,
+                "saved_entries": snapshot,
+                "study_notes": notes_snapshot,
+            },
+            on_conflict="email",
+        ).execute()
+        # Verify the row actually stored in Supabase
+        verified_entries, verified_notes = _fetch_remote_progress(active_email)
+        st.session_state.saved_entries_by_email[active_email] = verified_entries
+        st.session_state.supabase_error_msg = ""
+        return True
+    except Exception as exc:
+        st.session_state.supabase_error_msg = f"Supabase write failed: {exc}"
+        return False
+
+
+def _save_and_sync_email(raw_email: str, verse_text: str, notes_text: str, tags_list: list, order_list: list):
+    cleaned = _normalize_email(raw_email)
     if not cleaned:
-        st.session_state.email_feedback_msg = "Enter an email address to save progress."
-        return
+        st.session_state.email_feedback_msg = "Enter an email address first."
+        return False
     if not _is_valid_email(cleaned):
         st.session_state.email_feedback_msg = "Please enter a valid email address."
-        return
+        return False
+
     st.session_state.user_email = cleaned
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
     st.session_state.supabase_error_msg = ""
-    restored = _load_entries_for_email(cleaned)
-    st.session_state.saved_translation_entries = restored
+
+    remote_entries, _ = _fetch_remote_progress(cleaned)
+    entries = list(remote_entries)
+    clean_notes = (notes_text or "").strip()
+    if clean_notes:
+        draft_entry = _build_entry_payload(verse_text, clean_notes, tags_list, order_list)
+        entries = _prepend_unique_entry(entries, draft_entry)
+
+    st.session_state.saved_translation_entries = entries
+    ok = _sync_active_email_entries(override_notes=clean_notes or (entries[0]["notes"] if entries else ""))
+    if ok:
+        st.session_state.email_feedback_msg = f"Saved and synced to Supabase under {cleaned}."
+        st.session_state.pending_email_input_clear = True
+    return ok
 
 
 def _on_inline_email_enter():
-    _apply_email_from_input(st.session_state.get("inline_save_email_input", ""))
+    raw = _normalize_email(st.session_state.get("inline_save_email_input", ""))
+    if not raw:
+        return
+    if not _is_valid_email(raw):
+        st.session_state.email_feedback_msg = "Please enter a valid email address."
+        return
+    st.session_state.user_email = raw
+    st.session_state.confirm_clear_email = False
+    st.session_state.saved_translation_entries = _load_entries_for_email(raw)
+    st.session_state.pending_email_input_clear = True
 
 
 def _switch_or_clear_email_session():
@@ -604,6 +621,7 @@ def _switch_or_clear_email_session():
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
     st.session_state.supabase_error_msg = ""
+    st.session_state.pending_email_input_clear = True
 
 
 def _get_custom_tags():
@@ -643,30 +661,21 @@ def _restore_saved_entry(entry_data):
     restored_order = list(entry_data.get("card_order") or TRANSLATIONS.keys())
     st.session_state.active_order = restored_order
     st.session_state.sync_checkboxes_from_order = True
-    st.session_state.pending_restore_note = entry_data.get("notes", "")
-    st.session_state.pending_restore_tags = list(entry_data.get("tags") or [])
-    if "pending_restore_note" in st.session_state:
-        st.session_state.study_notes_area = st.session_state.pop("pending_restore_note")
-    if "pending_restore_tags" in st.session_state:
-        restored_tags = st.session_state.pop("pending_restore_tags")
-        active_map = {t.lower(): t for t in st.session_state.available_tags}
-        active_restored_tags = []
-        for raw_tag in restored_tags:
-            cleaned = " ".join(str(raw_tag).strip().split()).title()
-            if not cleaned:
-                continue
-            matched_active = active_map.get(cleaned.lower())
-            if matched_active and matched_active not in active_restored_tags:
-                active_restored_tags.append(matched_active)
-        st.session_state.selected_tags = active_restored_tags
-        st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
+    st.session_state.study_notes_area = entry_data.get("notes", "")
+    active_map = {t.lower(): t for t in st.session_state.available_tags}
+    active_restored_tags = []
+    for raw_tag in list(entry_data.get("tags") or []):
+        cleaned = " ".join(str(raw_tag).strip().split()).title()
+        matched_active = active_map.get(cleaned.lower())
+        if matched_active and matched_active not in active_restored_tags:
+            active_restored_tags.append(matched_active)
+    st.session_state.selected_tags = active_restored_tags
+    st.session_state.pills_widget_nonce = st.session_state.get("pills_widget_nonce", 0) + 1
     st.session_state.scroll_trigger_count = st.session_state.get("scroll_trigger_count", 0) + 1
 
 
-# Place an invisible anchor right below the verse reference input so scrolling lands under Look Up a Verse
 st.markdown('<div id="below-look-up-verse-anchor"></div>', unsafe_allow_html=True)
 
-# Run a real iframe script when Apply This Card Order to Top Grid is clicked
 scroll_seq = st.session_state.get("scroll_trigger_count", 0)
 if scroll_seq > 0:
     st.components.v1.html(
@@ -677,34 +686,18 @@ if scroll_seq > 0:
             const jumpToAnchor = () => {{
                 const docs = [document];
                 try {{
-                    if (window.parent && window.parent.document) {{
-                        docs.push(window.parent.document);
-                    }}
+                    if (window.parent && window.parent.document) docs.push(window.parent.document);
                 }} catch (e) {{}}
-
                 for (const d of docs) {{
                     const anchor = d.getElementById("below-look-up-verse-anchor");
-                    if (anchor) {{
-                        anchor.scrollIntoView({{ behavior: "smooth", block: "start" }});
-                    }}
-                    const mainView = d.querySelector('[data-testid="stMain"]');
-                    if (mainView) {{
-                        mainView.scrollTop = 0;
-                    }}
-                    const appViewContainer = d.querySelector('[data-testid="stAppViewContainer"]');
-                    if (appViewContainer) {{
-                        appViewContainer.scrollTop = 0;
+                    if (anchor) anchor.scrollIntoView({{ behavior: "smooth", block: "start" }});
+                    for (const sel of ['[data-testid="stMain"]', '[data-testid="stAppViewContainer"]']) {{
+                        const el = d.querySelector(sel);
+                        if (el) el.scrollTop = 0;
                     }}
                 }}
-
                 window.scrollTo({{ top: 0, behavior: "smooth" }});
-                try {{
-                    if (window.parent && window.parent.scrollTo) {{
-                        window.parent.scrollTo({{ top: 0, behavior: "smooth" }});
-                    }}
-                }} catch (e) {{}}
             }};
-
             jumpToAnchor();
             setTimeout(jumpToAnchor, 90);
             setTimeout(jumpToAnchor, 260);
@@ -723,23 +716,13 @@ if scroll_seq > 0:
 st.markdown(
     """
     <style>
-    .stElementContainer:has(.study-notes-top-marker) {
-        display: none !important;
-    }
-    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr {
-        margin-top: 0.1rem !important;
-        margin-bottom: 0.25rem !important;
-    }
-    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 {
-        margin-top: 0 !important;
-        padding-top: 0 !important;
-        margin-bottom: 0.2rem !important;
-    }
+    .stElementContainer:has(.study-notes-top-marker) { display: none !important; }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer hr { margin-top: 0.1rem !important; margin-bottom: 0.25rem !important; }
+    .stElementContainer:has(.study-notes-top-marker) + .stElementContainer + .stElementContainer [data-testid="stHeading"] h2 { margin-top: 0 !important; padding-top: 0 !important; margin-bottom: 0.2rem !important; }
     </style>
     """,
     unsafe_allow_html=True,
 )
-
 st.markdown('<div class="study-notes-top-marker"></div>', unsafe_allow_html=True)
 st.markdown("---")
 st.subheader("📝 Personal Study Notes")
@@ -761,72 +744,18 @@ user_notes = st.text_area(
 st.markdown(
     """
     <style>
-    .stElementContainer:has(.compact-remove-tag-marker) {
-        margin: 0 !important;
-        padding: 0 !important;
-        height: 0 !important;
-        min-height: 0 !important;
-        overflow: hidden !important;
-    }
-    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer {
-        margin-top: -0.75rem !important;
-        padding-top: 0 !important;
-        margin-bottom: 0.15rem !important;
-        max-width: 190px !important;
-    }
-    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] {
-        margin-top: 0 !important;
-        padding-top: 0 !important;
-    }
-    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] > div {
-        min-height: 32px !important;
-        height: 32px !important;
-        font-size: 0.78rem !important;
-        border-radius: 7px !important;
-    }
+    .stElementContainer:has(.compact-remove-tag-marker) { margin: 0 !important; padding: 0 !important; height: 0 !important; min-height: 0 !important; overflow: hidden !important; }
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer { margin-top: -0.75rem !important; padding-top: 0 !important; margin-bottom: 0.15rem !important; max-width: 190px !important; }
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] { margin-top: 0 !important; padding-top: 0 !important; }
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height: 32px !important; height: 32px !important; font-size: 0.78rem !important; border-radius: 7px !important; }
     .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] span,
-    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div {
-        font-size: 0.78rem !important;
-    }
+    .stElementContainer:has(.compact-remove-tag-marker) + .stElementContainer [data-testid="stSelectbox"] [data-baseweb="select"] div { font-size: 0.78rem !important; }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-st.components.v1.html(
-    """
-    <script>
-    (function() {
-        const disableTagAutocomplete = () => {
-            const docs = [document];
-            try {
-                if (window.parent && window.parent.document) {
-                    docs.push(window.parent.document);
-                }
-            } catch (e) {}
-
-            for (const d of docs) {
-                const inputs = d.querySelectorAll('input[aria-label="Add a tag name:"]');
-                inputs.forEach((inp) => {
-                    inp.setAttribute("autocomplete", "off");
-                    inp.setAttribute("autocorrect", "off");
-                    inp.setAttribute("autocapitalize", "words");
-                    inp.setAttribute("spellcheck", "false");
-                    inp.setAttribute("data-lpignore", "true");
-                });
-            }
-        };
-        disableTagAutocomplete();
-        setTimeout(disableTagAutocomplete, 150);
-    })();
-    </script>
-    """,
-    height=0,
-)
-
-valid_selected = [
-    t for t in st.session_state.selected_tags if t in st.session_state.available_tags
-]
+valid_selected = [t for t in st.session_state.selected_tags if t in st.session_state.available_tags]
 pills_key = f"note_theme_pills_{st.session_state.pills_widget_nonce}"
 selected_themes = st.pills(
     "Tag Note Theme:",
@@ -868,13 +797,10 @@ if custom_tags_list:
 st.markdown("---")
 if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     if user_notes.strip():
-        entry = _build_entry_payload(
-            verse_query,
-            user_notes,
-            list(st.session_state.selected_tags),
-            list(active_codes),
+        entry = _build_entry_payload(verse_query, user_notes, list(st.session_state.selected_tags), list(active_codes))
+        st.session_state.saved_translation_entries = _prepend_unique_entry(
+            st.session_state.saved_translation_entries, entry
         )
-        _save_entry_for_visit_only(entry)
         st.caption("Saved for this visit.")
     else:
         st.warning("Please add some notes before saving.")
@@ -899,62 +825,14 @@ if not active_email:
     if st.session_state.supabase_error_msg:
         st.error(st.session_state.supabase_error_msg)
     if st.button("Save & Stay Updated", key="inline_save_email_btn", use_container_width=True):
+        _raw_email = st.session_state.get("inline_save_email_input", "")
         _draft_notes = (st.session_state.get("study_notes_area", "") or "").strip()
         _draft_tags = list(st.session_state.selected_tags)
         _draft_order = list(active_codes)
-        _raw_email = _normalize_email(st.session_state.get("inline_save_email_input", ""))
-
-        if not _raw_email:
-            st.error("Enter an email address first.")
-        elif not _is_valid_email(_raw_email):
-            st.error("Please enter a valid email address.")
+        if _save_and_sync_email(_raw_email, verse_query, _draft_notes, _draft_tags, _draft_order):
+            st.rerun()
         else:
-            st.session_state.user_email = _raw_email
-            st.session_state.confirm_clear_email = False
-            st.session_state.supabase_error_msg = ""
-
-            restored = _load_entries_for_email(_raw_email)
-            entries = list(restored)
-
-            if _draft_notes:
-                draft_entry = _build_entry_payload(verse_query, _draft_notes, _draft_tags, _draft_order)
-                entries = [draft_entry] + [
-                    item for item in entries
-                    if not (
-                        (item.get("verse") or "").strip() == draft_entry["verse"]
-                        and (item.get("notes") or "").strip() == draft_entry["notes"]
-                        and list(item.get("tags") or []) == draft_entry["tags"]
-                        and list(item.get("card_order") or []) == draft_entry["card_order"]
-                    )
-                ]
-
-            st.session_state.saved_translation_entries = entries
-            st.session_state.saved_entries_by_email[_raw_email] = entries
-
-            sb = _get_supabase_client()
-            if sb is None:
-                st.warning("Saved for this visit, but Supabase secrets are missing.")
-            else:
-                try:
-                    sb.table("users").upsert(
-                        {"email": _raw_email, "site_updates": True},
-                        on_conflict="email",
-                    ).execute()
-                    sb.table("user_progress").upsert(
-                        {
-                            "email": _raw_email,
-                            "saved_entries": entries,
-                            "study_notes": _draft_notes or (entries[0]["notes"] if entries else ""),
-                        },
-                        on_conflict="email",
-                    ).execute()
-                    st.session_state.email_feedback_msg = (
-                        f"Saved layout, notes, and {_raw_email} for updates."
-                    )
-                    st.rerun()
-                except Exception as _sb_err:
-                    st.session_state.supabase_error_msg = f"Supabase write failed: {_sb_err}"
-                    st.error(st.session_state.supabase_error_msg)
+            st.error(st.session_state.supabase_error_msg or st.session_state.email_feedback_msg)
     st.markdown(
         '<div style="margin-top: 0.25rem; font-size: 0.85rem;">'
         '<a href="/privacy" target="_self" style="text-decoration: none; color: inherit;">'
@@ -965,14 +843,14 @@ else:
     st.markdown(
         """
         <style>
-        .stButton > button[kind="primary"] {
-            color: #FFFFFF !important;
-        }
+        .stButton > button[kind="primary"] { color: #FFFFFF !important; }
         </style>
         """,
         unsafe_allow_html=True,
     )
     st.caption(f"Saved under **{active_email}**")
+    if st.session_state.email_feedback_msg:
+        st.caption(st.session_state.email_feedback_msg)
     if st.session_state.supabase_error_msg:
         st.error(st.session_state.supabase_error_msg)
     if st.button("Sign Out", key="change_email_btn", type="primary", use_container_width=True):
@@ -1026,18 +904,13 @@ if st.session_state.saved_translation_entries:
             st.markdown(f"<div>{pills_html}</div>", unsafe_allow_html=True)
         st.write("")
 
-        toggle_label = (
-            "▴ Hide This Card Layout"
-            if st.session_state[open_layout_key]
-            else "↩ Load This Card Layout"
-        )
+        toggle_label = "▴ Hide This Card Layout" if st.session_state[open_layout_key] else "↩ Load This Card Layout"
         if st.button(toggle_label, key=f"toggle_saved_layout_{entry_uid}", use_container_width=True):
             st.session_state[open_layout_key] = not st.session_state[open_layout_key]
             st.rerun()
 
         if st.session_state[open_layout_key]:
             saved_match = re.match(r"^\s*([1-3]?\s*[A-Za-z]+)\s+(\d+):(\d+)\s*$", item["verse"])
-
             for row_start in range(0, len(order_list), 2):
                 saved_cols = st.columns(2)
                 for col_offset in range(2):
@@ -1062,10 +935,7 @@ if st.session_state.saved_translation_entries:
                             fmt_book = sb_name.title()
                             card_ref_inline = f"{fmt_book} {s_chap}:{sv_num}"
                             if s_chap != sc_num:
-                                card_ref_inline = (
-                                    f"{fmt_book} {s_chap}:{sv_num} "
-                                    f"(KJV/ASV {fmt_book} {sc_num}:{sv_num})"
-                                )
+                                card_ref_inline = f"{fmt_book} {s_chap}:{sv_num} (KJV/ASV {fmt_book} {sc_num}:{sv_num})"
                     with saved_cols[col_offset]:
                         st.markdown(
                             f"""
@@ -1081,64 +951,31 @@ if st.session_state.saved_translation_entries:
                             """,
                             unsafe_allow_html=True,
                         )
-
                         s_l, s_r, s_u, s_d = st.columns(4)
                         with s_l:
-                            if card_idx > 0 and card_idx % 2 == 1 and st.button(
-                                "◀",
-                                key=f"saved_left_{entry_uid}_{code_key}_{card_idx}",
-                                use_container_width=True,
-                                help="Move Left",
-                            ):
-                                order_list[card_idx], order_list[card_idx - 1] = (
-                                    order_list[card_idx - 1],
-                                    order_list[card_idx],
-                                )
+                            if card_idx > 0 and card_idx % 2 == 1 and st.button("◀", key=f"saved_left_{entry_uid}_{code_key}_{card_idx}", use_container_width=True, help="Move Left"):
+                                order_list[card_idx], order_list[card_idx - 1] = order_list[card_idx - 1], order_list[card_idx]
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
                                 st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
                         with s_r:
-                            if card_idx < len(order_list) - 1 and card_idx % 2 == 0 and st.button(
-                                "▶",
-                                key=f"saved_right_{entry_uid}_{code_key}_{card_idx}",
-                                use_container_width=True,
-                                help="Move Right",
-                            ):
-                                order_list[card_idx], order_list[card_idx + 1] = (
-                                    order_list[card_idx + 1],
-                                    order_list[card_idx],
-                                )
+                            if card_idx < len(order_list) - 1 and card_idx % 2 == 0 and st.button("▶", key=f"saved_right_{entry_uid}_{code_key}_{card_idx}", use_container_width=True, help="Move Right"):
+                                order_list[card_idx], order_list[card_idx + 1] = order_list[card_idx + 1], order_list[card_idx]
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
                                 st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
                         with s_u:
-                            if card_idx >= 2 and st.button(
-                                "▲",
-                                key=f"saved_up_{entry_uid}_{code_key}_{card_idx}",
-                                use_container_width=True,
-                                help="Move Up",
-                            ):
-                                order_list[card_idx], order_list[card_idx - 2] = (
-                                    order_list[card_idx - 2],
-                                    order_list[card_idx],
-                                )
+                            if card_idx >= 2 and st.button("▲", key=f"saved_up_{entry_uid}_{code_key}_{card_idx}", use_container_width=True, help="Move Up"):
+                                order_list[card_idx], order_list[card_idx - 2] = order_list[card_idx - 2], order_list[card_idx]
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
                                 st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
                                 st.rerun()
                         with s_d:
-                            if card_idx < len(order_list) - 2 and st.button(
-                                "▼",
-                                key=f"saved_down_{entry_uid}_{code_key}_{card_idx}",
-                                use_container_width=True,
-                                help="Move Down",
-                            ):
-                                order_list[card_idx], order_list[card_idx + 2] = (
-                                    order_list[card_idx + 2],
-                                    order_list[card_idx],
-                                )
+                            if card_idx < len(order_list) - 2 and st.button("▼", key=f"saved_down_{entry_uid}_{code_key}_{card_idx}", use_container_width=True, help="Move Down"):
+                                order_list[card_idx], order_list[card_idx + 2] = order_list[card_idx + 2], order_list[card_idx]
                                 st.session_state.saved_translation_entries[idx_entry]["card_order"] = list(order_list)
                                 st.session_state[open_layout_key] = True
                                 _sync_active_email_entries()
@@ -1155,34 +992,21 @@ if st.session_state.saved_translation_entries:
                 )
             with delete_col:
                 if not st.session_state.get(confirm_del_key, False):
-                    if st.button(
-                        "🗑️ Delete",
-                        key=f"btn_delete_saved_{entry_uid}",
-                        use_container_width=True,
-                    ):
+                    if st.button("🗑️ Delete", key=f"btn_delete_saved_{entry_uid}", use_container_width=True):
                         st.session_state[confirm_del_key] = True
                         st.session_state[open_layout_key] = True
                         st.rerun()
                 else:
                     del_yes, del_no = st.columns(2)
                     with del_yes:
-                        if st.button(
-                            "Confirm",
-                            key=f"btn_confirm_delete_saved_{entry_uid}",
-                            type="primary",
-                            use_container_width=True,
-                        ):
+                        if st.button("Confirm", key=f"btn_confirm_delete_saved_{entry_uid}", type="primary", use_container_width=True):
                             st.session_state.saved_translation_entries.pop(idx_entry)
                             st.session_state.pop(confirm_del_key, None)
                             st.session_state.pop(open_layout_key, None)
                             _sync_active_email_entries()
                             st.rerun()
                     with del_no:
-                        if st.button(
-                            "Cancel",
-                            key=f"btn_cancel_delete_saved_{entry_uid}",
-                            use_container_width=True,
-                        ):
+                        if st.button("Cancel", key=f"btn_cancel_delete_saved_{entry_uid}", use_container_width=True):
                             st.session_state[confirm_del_key] = False
                             st.session_state[open_layout_key] = True
                             st.rerun()
