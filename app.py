@@ -369,6 +369,10 @@ else:
 # 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
 # ==========================================
 
+# ==========================================
+# 4. PERSONAL STUDY NOTES & EXPANDED THEME TAGS
+# ==========================================
+
 # ------------------------------------------
 # 4A: STATE, TAGS & SUPABASE EMAIL HELPERS
 # ------------------------------------------
@@ -404,6 +408,8 @@ if "confirm_clear_email" not in st.session_state:
     st.session_state.confirm_clear_email = False
 if "email_feedback_msg" not in st.session_state:
     st.session_state.email_feedback_msg = ""
+if "supabase_error_msg" not in st.session_state:
+    st.session_state.supabase_error_msg = ""
 
 
 def _normalize_email(raw_email: str) -> str:
@@ -500,16 +506,15 @@ def _load_entries_for_email(email: str):
                 remote_entries = []
                 if isinstance(row.get("saved_entries"), list):
                     remote_entries = [_normalize_entry_item(item) for item in row["saved_entries"]]
-                combined = _merge_entry_lists(remote_entries, local_cache)
-                st.session_state.saved_entries_by_email[clean_email] = combined
+                st.session_state.saved_entries_by_email[clean_email] = remote_entries
                 latest_tags = []
-                if combined and isinstance(combined[0].get("tags"), list):
-                    latest_tags = list(combined[0]["tags"])
+                if remote_entries and isinstance(remote_entries[0].get("tags"), list):
+                    latest_tags = list(remote_entries[0]["tags"])
                 if latest_tags:
                     _restore_tags_from_list(latest_tags)
-                return [dict(item) for item in combined]
+                return [dict(item) for item in remote_entries]
         except Exception as exc:
-            st.session_state.email_feedback_msg = f"Could not load saved entries from database: {exc}"
+            st.session_state.supabase_error_msg = f"Could not load saved entries from database: {exc}"
     if local_cache and isinstance(local_cache[0].get("tags"), list):
         _restore_tags_from_list(local_cache[0]["tags"])
     return local_cache
@@ -536,8 +541,9 @@ def _sync_active_email_entries():
                 },
                 on_conflict="email",
             ).execute()
+            st.session_state.supabase_error_msg = ""
         except Exception as exc:
-            st.session_state.email_feedback_msg = f"Saved locally, but database sync had an issue: {exc}"
+            st.session_state.supabase_error_msg = f"Supabase write failed: {exc}"
 
 
 def _build_entry_payload(verse_text: str, notes_text: str, tags_list: list, order_list: list) -> dict:
@@ -557,9 +563,8 @@ def _build_entry_payload(verse_text: str, notes_text: str, tags_list: list, orde
     )
 
 
-def _save_entry_for_active_email(entry_payload: dict):
+def _save_entry_for_visit_only(entry_payload: dict):
     norm = _normalize_entry_item(entry_payload)
-    # Remove any identical prior entry so edits/resaves move to the top without duplicating
     remaining = [
         _normalize_entry_item(item)
         for item in st.session_state.saved_translation_entries
@@ -571,16 +576,6 @@ def _save_entry_for_active_email(entry_payload: dict):
         )
     ]
     st.session_state.saved_translation_entries = [norm] + remaining
-    _sync_active_email_entries()
-
-
-def _save_current_draft_if_unique(verse_text: str, notes_text: str, tags_list: list, order_list: list):
-    clean_notes = (notes_text or "").strip()
-    if not clean_notes:
-        return False
-    entry = _build_entry_payload(verse_text, clean_notes, tags_list, order_list)
-    _save_entry_for_active_email(entry)
-    return True
 
 
 def _apply_email_from_input(raw_value: str):
@@ -594,10 +589,9 @@ def _apply_email_from_input(raw_value: str):
     st.session_state.user_email = cleaned
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
-    current_entries = [_normalize_entry_item(item) for item in st.session_state.saved_translation_entries]
+    st.session_state.supabase_error_msg = ""
     restored = _load_entries_for_email(cleaned)
-    combined = _merge_entry_lists(current_entries, restored)
-    st.session_state.saved_translation_entries = combined
+    st.session_state.saved_translation_entries = restored
 
 
 def _on_inline_email_enter():
@@ -609,6 +603,7 @@ def _switch_or_clear_email_session():
     st.session_state.saved_translation_entries = []
     st.session_state.confirm_clear_email = False
     st.session_state.email_feedback_msg = ""
+    st.session_state.supabase_error_msg = ""
 
 
 def _get_custom_tags():
@@ -879,7 +874,7 @@ if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_ta
             list(st.session_state.selected_tags),
             list(active_codes),
         )
-        _save_entry_for_active_email(entry)
+        _save_entry_for_visit_only(entry)
         st.caption("Saved for this visit.")
     else:
         st.warning("Please add some notes before saving.")
@@ -901,43 +896,65 @@ if not active_email:
     )
     if st.session_state.email_feedback_msg:
         st.caption(st.session_state.email_feedback_msg)
+    if st.session_state.supabase_error_msg:
+        st.error(st.session_state.supabase_error_msg)
     if st.button("Save & Stay Updated", key="inline_save_email_btn", use_container_width=True):
-        _draft_notes = st.session_state.get("study_notes_area", "")
+        _draft_notes = (st.session_state.get("study_notes_area", "") or "").strip()
         _draft_tags = list(st.session_state.selected_tags)
         _draft_order = list(active_codes)
-        _raw_email = (st.session_state.get("inline_save_email_input", "") or "").strip().lower()
-        _apply_email_from_input(_raw_email)
-        if _normalize_email(st.session_state.user_email):
-            saved_draft = _save_current_draft_if_unique(verse_query, _draft_notes, _draft_tags, _draft_order)
-            try:
-                _sb_url = st.secrets.get("SUPABASE_URL", "")
-                _sb_key = st.secrets.get("SUPABASE_KEY", "")
-                if _sb_url and _sb_key:
-                    from supabase import create_client
+        _raw_email = _normalize_email(st.session_state.get("inline_save_email_input", ""))
 
-                    _sb = create_client(_sb_url, _sb_key)
-                    _sb.table("users").upsert(
-                        {"email": st.session_state.user_email, "site_updates": True},
+        if not _raw_email:
+            st.error("Enter an email address first.")
+        elif not _is_valid_email(_raw_email):
+            st.error("Please enter a valid email address.")
+        else:
+            st.session_state.user_email = _raw_email
+            st.session_state.confirm_clear_email = False
+            st.session_state.supabase_error_msg = ""
+
+            restored = _load_entries_for_email(_raw_email)
+            entries = list(restored)
+
+            if _draft_notes:
+                draft_entry = _build_entry_payload(verse_query, _draft_notes, _draft_tags, _draft_order)
+                entries = [draft_entry] + [
+                    item for item in entries
+                    if not (
+                        (item.get("verse") or "").strip() == draft_entry["verse"]
+                        and (item.get("notes") or "").strip() == draft_entry["notes"]
+                        and list(item.get("tags") or []) == draft_entry["tags"]
+                        and list(item.get("card_order") or []) == draft_entry["card_order"]
+                    )
+                ]
+
+            st.session_state.saved_translation_entries = entries
+            st.session_state.saved_entries_by_email[_raw_email] = entries
+
+            sb = _get_supabase_client()
+            if sb is None:
+                st.warning("Saved for this visit, but Supabase secrets are missing.")
+            else:
+                try:
+                    sb.table("users").upsert(
+                        {"email": _raw_email, "site_updates": True},
                         on_conflict="email",
                     ).execute()
-                    _sync_active_email_entries()
-                    if saved_draft:
-                        st.session_state.email_feedback_msg = (
-                            f"Saved layout, notes, and {st.session_state.user_email} for updates."
-                        )
-                    else:
-                        st.session_state.email_feedback_msg = (
-                            f"Saved {st.session_state.user_email} for updates and progress."
-                        )
-                else:
+                    sb.table("user_progress").upsert(
+                        {
+                            "email": _raw_email,
+                            "saved_entries": entries,
+                            "study_notes": _draft_notes or (entries[0]["notes"] if entries else ""),
+                        },
+                        on_conflict="email",
+                    ).execute()
                     st.session_state.email_feedback_msg = (
-                        "Saved for this visit (database secrets not found)."
+                        f"Saved layout, notes, and {_raw_email} for updates."
                     )
-            except Exception as _sb_err:
-                st.session_state.email_feedback_msg = (
-                    f"Saved locally, but database sync had an issue: {_sb_err}"
-                )
-        st.rerun()
+                    st.rerun()
+                except Exception as _sb_err:
+                    st.session_state.supabase_error_msg = f"Supabase write failed: {_sb_err}"
+                    st.error(st.session_state.supabase_error_msg)
     st.markdown(
         '<div style="margin-top: 0.25rem; font-size: 0.85rem;">'
         '<a href="/privacy" target="_self" style="text-decoration: none; color: inherit;">'
@@ -956,6 +973,8 @@ else:
         unsafe_allow_html=True,
     )
     st.caption(f"Saved under **{active_email}**")
+    if st.session_state.supabase_error_msg:
+        st.error(st.session_state.supabase_error_msg)
     if st.button("Sign Out", key="change_email_btn", type="primary", use_container_width=True):
         st.session_state.confirm_clear_email = True
 
