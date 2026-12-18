@@ -817,7 +817,7 @@ if custom_tags_list:
 st.markdown("---")
 active_email = _normalize_email(st.session_state.user_email)
 
-if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_tags_btn", use_container_width=True):
+if st.button("List Save Verse Layouts, Notes & Tags Below", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     clean_note_now = str(user_notes or "").strip()
     if clean_note_now:
         entry = _build_entry_payload(verse_query, clean_note_now, list(st.session_state.selected_tags), list(active_codes))
@@ -826,17 +826,18 @@ if st.button("Save Verse Layouts, Notes & Tags", key="save_verse_layout_notes_ta
         )
         if active_email:
             if _sync_active_email_entries(override_notes=clean_note_now):
-                st.success(st.session_state.email_feedback_msg)
+                st.success("Saved and listed below.")
             else:
-                st.error(st.session_state.supabase_error_msg or "Failed to sync to Supabase.")
+                st.error("Could not save right now. Please try again.")
         else:
-            st.caption("Saved for this visit. Enter your email below to sync to Supabase.")
+            st.caption("Listed below for this visit. Enter your email below to save it across visits.")
     else:
         st.warning("Please add some notes before saving.")
 
 if not active_email:
     st.caption(
-        "Enter your email below to save your progress to Supabase and retrieve it across visits."
+        "Don't lose your work. Enter your email below to retrieve your progress everytime you visit. "
+        "Stay updated on new features, sales and discounts!"
     )
     with st.form("inline_save_email_form", clear_on_submit=False):
         submitted_email = st.text_input(
@@ -853,10 +854,8 @@ if not active_email:
         if _save_and_sync_email(submitted_email, verse_query, _draft_notes, _draft_tags, _draft_order):
             st.rerun()
 
-    if st.session_state.email_feedback_msg:
-        st.caption(st.session_state.email_feedback_msg)
     if st.session_state.supabase_error_msg:
-        st.error(st.session_state.supabase_error_msg)
+        st.error("Could not save right now. Please try again.")
 
     st.markdown(
         '<div style="margin-top: 0.25rem; font-size: 0.85rem;">'
@@ -874,16 +873,14 @@ else:
         unsafe_allow_html=True,
     )
     st.caption(f"Saved under **{active_email}**")
-    if st.button("Sync Saved Items to Supabase", key="sync_now_supabase_btn", use_container_width=True):
+    if st.button("Save Changes", key="sync_now_supabase_btn", use_container_width=True):
         if _sync_active_email_entries():
-            st.success(st.session_state.email_feedback_msg)
+            st.success("Saved and synced.")
         else:
-            st.error(st.session_state.supabase_error_msg or "Sync failed.")
+            st.error("Could not save right now. Please try again.")
 
-    if st.session_state.email_feedback_msg:
-        st.caption(st.session_state.email_feedback_msg)
     if st.session_state.supabase_error_msg:
-        st.error(st.session_state.supabase_error_msg)
+        st.error("Could not save right now. Please try again.")
 
     if st.button("Sign Out", key="change_email_btn", type="primary", use_container_width=True):
         st.session_state.confirm_clear_email = True
@@ -892,7 +889,7 @@ else:
         st.warning(
             "Signing out removes the active email and clears saved items shown on this screen "
             "so someone else on a shared device won't see them. Entering this email again will "
-            "reload your saved data from Supabase."
+            "reload your saved data."
         )
         c_yes, c_no = st.columns(2)
         with c_yes:
