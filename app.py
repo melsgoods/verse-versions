@@ -859,7 +859,7 @@ if not active_email:
 
     st.markdown(
         '<div style="margin-top: 0.25rem; font-size: 0.85rem;">'
-        '<a href="/privacy" target="_self" style="text-decoration: none; color: inherit;">'
+        '<a href="https://melsgoods.com/pages/apps-privacy" target="_blank" rel="noopener noreferrer" style="text-decoration: none; color: inherit;">'
         "🔒 Privacy Policy</a></div>",
         unsafe_allow_html=True,
     )
