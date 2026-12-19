@@ -817,7 +817,7 @@ if custom_tags_list:
 st.markdown("---")
 active_email = _normalize_email(st.session_state.user_email)
 
-if st.button("List Save Verse Layouts, Notes & Tags Below", key="save_verse_layout_notes_tags_btn", use_container_width=True):
+if st.button("List Verse Layouts, Notes & Tags Below", key="save_verse_layout_notes_tags_btn", use_container_width=True):
     clean_note_now = str(user_notes or "").strip()
     if clean_note_now:
         entry = _build_entry_payload(verse_query, clean_note_now, list(st.session_state.selected_tags), list(active_codes))
